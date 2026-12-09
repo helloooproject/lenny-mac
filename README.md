@@ -116,7 +116,7 @@ they work on. Give each project its own. Up to three can be open at once.
 - **ffmpeg** (`brew install ffmpeg`).
 - **Claude Code**, logged in. It needs a paid Claude plan. It does the thinking and the work.
   Install: `curl -fsSL https://claude.ai/install.sh | bash`, then run `claude` once to log in.
-- Google Chrome is optional, for when he works in your browser.
+- Optional, and it does a lot: Google Chrome with the [Claude in Chrome](https://claude.com/claude-in-chrome) extension, so he can use the web for you (look things up, fill in forms, work in sites you're logged into).
 
 ## Be aware
 
