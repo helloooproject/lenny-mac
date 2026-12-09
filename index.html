@@ -1,0 +1,1888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lenny</title>
+<link rel="icon" href="assets/favicon-64.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/favicon-180.png">
+<style>
+  :root{
+    --umber:#1b130d; --tungsten:#f0b25c; --gold:#c8962e; --avocado:#6d6b33; --film:#efe6d2;
+    --lamp:1;            /* room brightness, breathes with Lenny */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--umber);color:var(--film)}
+  body{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  button,input,select,textarea{font:inherit;color:inherit}
+  :focus-visible{outline:2px solid var(--tungsten);outline-offset:3px}
+
+  /* ---------- the room: the whole interface ---------- */
+  .room{position:fixed;inset:0;cursor:pointer;background:#000 none 50% 30%/cover no-repeat;transition:right .7s cubic-bezier(.2,.8,.2,1)}   /* a still of the face until the video draws over it */
+  .room img,.room video{
+    position:absolute;inset:0;width:100%;height:100%;
+    object-fit:cover;object-position:50% 62%;
+    filter:brightness(calc(1 * var(--lamp))) saturate(1.05) sepia(.08);
+    transition:filter 1.6s ease;
+    animation:weave 9s ease-in-out infinite alternate;
+  }
+  .room video{object-position:50% 30%}   /* the man: centered, face in frame */
+  /* he never freezes: the idle loop (breathing, blinking) always plays underneath, the talking clip fades over it */
+  #wizard{opacity:0;transition:opacity .3s ease}
+  body[data-state="speaking"] #wizard{opacity:1}
+  @keyframes weave{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.03) translate(-.25%,.15%)}}
+  .grain{position:absolute;inset:-50%;pointer-events:none;opacity:.13;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation:grain .5s steps(4) infinite}
+  @keyframes grain{0%{transform:translate(0,0)}25%{transform:translate(-3%,2%)}50%{transform:translate(2%,-3%)}75%{transform:translate(-2%,-1%)}100%{transform:translate(3%,2%)}}
+
+  body[data-state="listening"]{--lamp:1.12}
+  body[data-state="speaking"]{--lamp:1.22}
+  body[data-state="waking"],body[data-state="thinking"]{--lamp:1.08}
+
+  /* ---------- the cast strip: type on the picture, a soft dark gradient at the bottom edge, nothing else ---------- */
+  :root{--y:#efe6d2;--y-dim:rgba(239,230,210,.55);--y-faint:rgba(239,230,210,.3)}
+  .cs{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y);font-size:11px;line-height:1}
+  .cs button,button.cs,.side button,.work button{-webkit-appearance:none;appearance:none;background:none;border:0;border-radius:0;box-shadow:none;padding:0;margin:0;cursor:pointer;font:inherit;color:inherit;line-height:inherit;text-align:inherit}
+  .dim,.cs button.dim,.side button.dim{color:var(--y-dim)}
+  .faint,.side button.faint{color:var(--y-faint)}
+  .cs button.dim:hover,.side button.dim:hover,.side button.faint:hover{color:var(--y)}
+  :focus-visible{outline:1px solid var(--y-dim);outline-offset:2px}
+
+  /* the gradient: soft on hover and for state rows, taller with the menu open */
+  .shade{position:fixed;left:0;right:0;bottom:0;height:30%;z-index:14;pointer-events:none;opacity:0;transition:opacity .35s ease,height .35s ease;
+    background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.6))}
+  body:hover .shade,body.muted .shade,body.paused .shade,body.busy .shade,body.cap .shade{opacity:1}
+  body.cap .shade{height:50%;background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.65) 50%,rgba(0,0,0,.85))}
+  body.menu .shade{opacity:1;height:42%;background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.55) 55%,rgba(0,0,0,.78))}
+
+  /* top left: who you're talking to (menu open, or 3s after a switch) */
+  .who{position:fixed;top:38px;left:14px;z-index:16;display:flex;flex-direction:column;align-items:flex-start;line-height:1.3;
+    max-width:min(46vw,260px);opacity:0;pointer-events:none;transition:opacity .6s ease}
+  .who .name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .who .nm{display:flex;align-items:center;gap:7px;max-width:100%}
+  .who .pen{display:flex;flex:none;color:var(--y-dim)}
+  .who:hover .pen{color:var(--y)}
+  .who .meta{font-size:11px;color:var(--y-dim);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  body.menu .who{opacity:1;pointer-events:auto;transition:opacity .25s ease}
+  body.named:not(.menu) .who{opacity:1;transition:opacity .25s ease}
+  body.menu .who:hover .name{opacity:.75}
+  @media (max-width:420px){ .who{max-width:108px} }
+
+  /* bottom left: the name (hover), a state word, or the cast (menu) */
+  .bl{position:fixed;left:14px;bottom:12px;z-index:16;display:flex;align-items:flex-end}
+  .entry,.stateword{position:absolute;left:0;bottom:0}
+  .entry{display:flex;align-items:center;gap:9px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .3s ease}
+  body:hover:not(.menu):not(.muted):not(.paused) .entry{opacity:1;pointer-events:auto}
+  .entry .ent{display:flex;align-items:center;gap:5px}
+  .stateword{display:none}
+  body.muted:not(.menu) .stateword,body.paused:not(.menu) .stateword{display:block}
+  body.muted .entry,body.paused .entry{display:none}
+  .cast{display:flex;gap:16px;align-items:flex-end;opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s linear .25s}
+  body.menu .cast{opacity:1;visibility:visible;transition:opacity .25s ease}
+  .member{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11px}
+  .member .face{display:flex;flex-direction:column;align-items:center;gap:5px}
+  /* on each face: Change (in place of its project label) and × (its corner). Shown on hover, focus, right-click or a long press;
+     the × stays up on every face when three are open */
+  .member .chg,.member .mx{position:absolute;opacity:0;pointer-events:none;transition:opacity .28s ease,transform .38s cubic-bezier(.2,.8,.2,1);color:var(--y-dim);text-shadow:0 1px 3px rgba(0,0,0,.85)}
+  .member .chg{bottom:0;left:50%;transform:translate(-50%,4px);padding:0;white-space:nowrap;line-height:inherit}
+  .member .lbl{transition:opacity .22s ease}
+  .member:hover .chg,.member:focus-within .chg,.member.reveal .chg{transform:translate(-50%,0)}
+  .member .mx{transform:scale(.6) rotate(-45deg)}
+  .member:hover .mx,.member:focus-within .mx,.member.reveal .mx,.member.arming .mx,.cast.isfull .member .mx{transform:none}
+  @media (prefers-reduced-motion:reduce){.member .t,.member .chg,.member .mx{transition:opacity .2s ease!important;transform:none!important}.member .chg{transform:translateX(-50%)!important}}
+  .member:hover .face .lbl,.member:focus-within .face .lbl,.member.reveal .face .lbl{opacity:0}
+  .member .mx{top:-6px;left:calc(50% + 6px);width:18px;height:18px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:300}
+  .member:hover .chg,.member:hover .mx,.member:focus-within .chg,.member:focus-within .mx,.member.reveal .chg,.member.reveal .mx,
+  .cast.isfull .member .mx,.member.arming .mx{opacity:1;pointer-events:auto}
+  .member .chg:hover,.member .mx:hover,.member.arming .mx,.member.arming .lbl{color:var(--y)}
+  .cast:has(.member:hover) .full,.cast:has(.member.reveal) .full,.cast:has(.member:focus-within) .full{opacity:0}
+  .member .t{width:26px;height:26px;border-radius:50%;overflow:hidden;display:block;transition:transform .38s cubic-bezier(.34,1.56,.64,1),opacity .3s ease}
+  .member:hover .t{transform:scale(1.12) translateY(-1px)}
+  .member .t img{width:100%;height:100%;display:block;object-fit:cover}
+  .member.off .t{opacity:.5}
+  .member.off:hover .t{opacity:.85}
+  .member.pick .t{transform:scale(1.18);transform-origin:50% 100%;opacity:1}
+  .member .lbl{display:flex;align-items:center;gap:4px;line-height:1;max-width:52px;white-space:nowrap}
+  .member .lbl span{overflow:hidden;text-overflow:ellipsis}
+  .member .lbl i{width:4px;height:4px;border-radius:50%;background:var(--y);display:inline-block;flex:none}
+  .member.off .lbl{color:var(--y-dim)}
+  .member .plus{width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:200;color:var(--y-dim);line-height:1}
+  .member.new .lbl{color:var(--y-dim)}
+  .member.new:hover .lbl,.member.new:hover .plus{color:var(--y)}
+  .castnote{font-size:11px;line-height:1.35;color:var(--y-dim);width:92px;align-self:center;margin-bottom:14px}
+  .cast{position:relative}
+  .full{position:absolute;left:0;bottom:calc(100% + 9px);font-size:11px;color:var(--y-dim);white-space:nowrap;transition:opacity .15s ease}
+  body.menu.switching .ctrl{opacity:.3}
+
+  /* bottom right: volumes + Pause · Mission · Tune (menu), or Mute · Hide / working / Unmute / Resume */
+  .br{position:fixed;right:14px;bottom:12px;z-index:16;display:flex;flex-direction:column;align-items:flex-end}
+  .ctrl{position:absolute;right:0;bottom:0;display:flex;flex-direction:column;align-items:flex-end;gap:7px;white-space:nowrap;
+    opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s linear .25s}
+  body.menu .ctrl{opacity:1;visibility:visible;transition:opacity .25s ease}
+  .vol{display:flex;align-items:center;gap:8px}
+  .vol .k{width:38px;text-align:right;color:var(--y-dim)}
+  .dots{display:flex;gap:4px;align-items:center;padding:5px 0;margin:-5px 0;cursor:pointer;touch-action:none}
+  .dots b{width:4px;height:4px;border-radius:50%;background:rgba(239,230,210,.22);flex:none}
+  .dots b.on{background:var(--y)}
+  body.voldrag .ctrl > *:not(.active),body.voldrag .cast{opacity:.3}
+  .vol.active .k{color:var(--y)}
+  .vol.active .dots{gap:5px}
+  .vol.active .dots b{width:5px;height:5px}
+  .vol.active .dots b.grab{width:8px;height:8px}
+  .acts{display:flex;gap:12px;margin-top:3px}
+  .row{display:flex;align-items:center;gap:12px}
+  .row{transition:opacity .25s ease}
+  body.menu .row{opacity:0;pointer-events:none}
+  .row > *{display:none}
+  #volMusic{display:none}   /* no music */
+  body:hover:not(.paused) #muteBtn,body:hover:not(.paused) #musicBtn,body.muted:not(.paused) #muteBtn,body.muted:not(.paused) #musicBtn,body:hover:not(.muted):not(.paused) #hideBtn,body.paused #resumeBtn{display:block}
+  /* small window: Mute / Music / Hide become icons so they never crowd his name */
+  @media (max-height: 420px), (max-width: 420px){
+    .row button{font-size:0;width:16px;height:16px;padding:0}
+    .row button::before{content:"";display:block;width:16px;height:16px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+    #muteBtn{--ic:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='9' y='3' width='6' height='11' rx='3'/><path d='M5 11a7 7 0 0 0 14 0M12 18v3'/></svg>")}
+    #muteBtn[aria-pressed=true]{--ic:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='9' y='3' width='6' height='11' rx='3'/><path d='M5 11a7 7 0 0 0 14 0M12 18v3'/><path d='M3 3l18 18'/></svg>")}
+    #musicBtn{--ic:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 18V5l10-2v13'/><circle cx='6' cy='18' r='3'/><circle cx='16' cy='16' r='3'/><path d='M3 3l18 18'/></svg>")}
+    #musicBtn[aria-pressed=true]{--ic:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 18V5l10-2v13'/><circle cx='6' cy='18' r='3'/><circle cx='16' cy='16' r='3'/></svg>")}
+    #hideBtn{--ic:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7'/></svg>")}
+    #resumeBtn{font-size:inherit;width:auto;height:auto} #resumeBtn::before{display:none}
+  }
+  .work{position:fixed;top:12px;right:14px;z-index:17;display:flex;align-items:center;gap:12px;font:12px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y)}
+  .work > *{display:none}
+  .work .menubtn{display:block;color:var(--y-dim);cursor:pointer}
+  .work .menubtn:hover{color:var(--y)}
+  body.menu .work .menubtn,body.still:not(.muted):not(.paused) .work .menubtn,body:not(:hover) .work .menubtn{display:none}
+  body.busy .work .cbadge,body.busy .work .stop{display:flex}
+  .cbadge{align-items:center;gap:6px}
+  .cbadge svg{display:block}
+  .cbadge [hidden]{display:none}
+  .cbadge.busy svg{animation:cspin 8s linear infinite}
+  @keyframes cspin{to{transform:rotate(360deg)}}
+  .stop{align-items:center;gap:6px}
+  .stop i{width:8px;height:8px;background:var(--y);display:inline-block;border-radius:1px}
+  body.paused #holo,body.paused .room video,body.muted #holo,body.muted .room video{filter:saturate(.15) brightness(.6)}   /* grey means one thing: he can't hear you (muted or paused). Working keeps his colour: busy, still listening */
+  body.muted #holo{transition-duration:.7s}
+  /* working: the Claude mark, white, breathing over his head until the answer's back */
+  #think{position:absolute;left:50%;top:3%;width:clamp(16px,6.5vh,32px);aspect-ratio:1;margin-left:calc(clamp(16px,6.5vh,32px) / -2);pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .5s ease,transform .5s ease;will-change:transform,opacity}
+  #think svg{width:100%;height:100%;display:block;will-change:transform}
+  /* under the mark, once a job runs past a few seconds: you can still talk */
+  /* the reel, under the mark while he works: what he just finished (faint, above), what he's doing now (the main slot),
+     what you've asked for next (faint, below). Only status, never instructions. */
+  #reel{position:absolute;left:0;right:0;top:calc(3% + clamp(16px,6.5vh,32px) + 8px);margin:0;padding:0 8vw;list-style:none;
+    display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:none;opacity:0;transition:opacity .6s ease;
+    font:12px/1.35 "Helvetica Neue",Helvetica,Arial,sans-serif;text-shadow:0 1px 6px rgba(0,0,0,.85)}
+  body.working #reel{opacity:1}
+  #reel li{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .45s ease,transform .45s ease}
+  #reel li.now{color:var(--y);font-size:13px}
+  #reel li.done,#reel li.next{color:rgba(239,230,210,.5);font-size:11px}
+  #reel li.in{opacity:0;transform:translateY(6px)}
+  body.mini #reel{display:none}
+  /* the big mark is the way into the work log now; the small one by Stop is gone */
+  #cbadge{display:none!important}
+  body.working #think{pointer-events:auto;cursor:pointer}
+  /* files dropped on him: one thick, clear water drop where you let go. Neutral, soft, gone in a second */
+  #pond{position:fixed;inset:0;z-index:13;pointer-events:none;opacity:0;transition:opacity .35s ease;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+  body.pond #pond{opacity:1}
+  .ripple{position:fixed;z-index:13;width:0;height:0;pointer-events:none}
+  .ripple i{position:absolute;left:-110px;top:-110px;width:220px;height:220px;border-radius:50%;
+    border:7px solid rgba(255,255,255,.13);box-shadow:inset 0 0 14px rgba(255,255,255,.08),0 0 14px rgba(255,255,255,.05);filter:blur(.6px);
+    -webkit-backdrop-filter:blur(1.5px);backdrop-filter:blur(1.5px);
+    opacity:0;transform:scale(.08);animation:drop 1.1s cubic-bezier(.2,.7,.25,1) forwards}
+  @keyframes drop{0%{opacity:0;transform:scale(.08)}18%{opacity:1}100%{opacity:0;transform:scale(1)}}
+  @media (prefers-reduced-motion:reduce){.ripple i{animation:none;display:none}}
+  /* what you dropped rides with your words: thumbnails at the start of your caption line */
+  .att{display:inline-flex;vertical-align:middle;margin-right:.5em;position:relative;top:-.08em}
+  .att > *{width:44px;height:44px;border-radius:7px;object-fit:cover;box-shadow:0 2px 10px rgba(0,0,0,.6),0 0 0 1px rgba(239,230,210,.25);background:#1b1a17}
+  .att > * + *{margin-left:-26px}
+  .att > *{position:relative}
+  .att > :nth-child(1){z-index:4}.att > :nth-child(2){z-index:3}.att > :nth-child(3){z-index:2}.att > :nth-child(4){z-index:1}   /* the first one on top, the rest fanned behind */
+  .att .tile{display:inline-flex;align-items:center;justify-content:center;font:600 10px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:.04em;color:var(--y)}
+  .att .more{display:inline-flex;align-items:center;justify-content:center;font:12px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y);background:rgba(27,26,23,.9)}
+  /* the tray: what you dropped rests here, bottom centre, under your words. It never moves while you talk */
+  #tray{order:9;display:flex;justify-content:center;height:0;opacity:0;margin-top:0;transition:opacity .4s ease}   /* opens at once, so the glide lands exactly where the picture will rest */
+  #tray.on{height:44px;margin-top:12px;opacity:1}
+  #tray .att{margin:0}
+  /* what you dropped: a small rounded card docked on the right edge, halfway down. He stays full screen */
+  :root{--S:clamp(72px,26vmin,200px)}
+  #look{position:fixed;z-index:12;right:16px;top:50%;width:var(--S);height:calc(var(--S) * .72);margin-top:calc(var(--S) * -.36);cursor:pointer;
+    opacity:0;transform:translateX(12px);pointer-events:none;transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .4s ease}
+  body.split #look{opacity:1;transform:none;pointer-events:auto}
+  @media (max-width:520px),(max-height:330px){   /* small window: just the card, smaller, no words around it */
+    :root{--S:clamp(48px,20vmin,72px)}
+    html body #look .file{font-size:0;gap:0} html body #look .file b{width:70%;font-size:9px} html body #look .st,html body #look .n{display:none}
+    html body #look .x{top:3px;right:3px;width:16px;height:16px;font-size:12px;line-height:16px}
+  }
+  #look .card{position:absolute;inset:0;border-radius:10px;background:#151513;display:flex;align-items:center;justify-content:center;overflow:hidden;
+    box-shadow:0 12px 36px rgba(0,0,0,.55)}
+  #look .card img{width:100%;height:100%;object-fit:cover;display:block}
+  /* more than one: the others sit behind it, a stack you can click through */
+  #look .card.back{transform:translate(-6px,6px);background:#1d1c19;box-shadow:none}   /* more than one: one quiet plate behind, no fanning */
+  #look .file{display:flex;flex-direction:column;align-items:center;gap:8px;font:11px/1.3 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y-dim);max-width:80%;text-align:center;word-break:break-word}
+  #look .file b{display:flex;align-items:center;justify-content:center;width:max(40%,34px);aspect-ratio:4/5;white-space:nowrap;border-radius:7px;background:#24221e;color:var(--y);font:600 12px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:.05em}
+  /* clear: a small × tucked in the file's own top corner, away from the captions (bottom) and the menus (window corners) */
+  #look .x{position:absolute;top:7px;right:7px;z-index:2;width:20px;height:20px;border-radius:50%;border:0;padding:0;cursor:pointer;
+    background:rgba(12,12,11,.6);color:var(--y);display:flex;align-items:center;justify-content:center;opacity:.55;transition:opacity .2s}
+  #look .x svg{display:block}
+  #look:hover .x,#look .x:focus-visible{opacity:1}
+  #look .st{position:absolute;right:2px;top:calc(100% + 10px);display:flex;align-items:center;justify-content:flex-end;gap:5px;
+    font:11px/1.3 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y-dim);white-space:nowrap}
+  #look .st svg{width:11px;height:11px;display:block}
+  #look .n{position:absolute;left:6px;top:6px;z-index:2;font:11px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y);background:rgba(12,12,11,.7);padding:4px 7px;border-radius:9px}
+  body.mini #look{display:none}
+  @media (prefers-reduced-motion:reduce){#look,.room{transition:none}}
+  #tray.sent{opacity:0;transition:opacity .9s ease .6s,height .5s ease 1.4s,margin-top .5s ease 1.4s}
+  .ghost{position:fixed;z-index:30;left:0;top:0;border-radius:10px;object-fit:cover;pointer-events:none;
+    box-shadow:0 12px 34px rgba(0,0,0,.55),0 0 0 1px rgba(239,230,210,.25);transform-origin:0 0;will-change:transform,opacity}
+  #reel .att{margin-right:.4em;top:0}
+  #reel .att > *{width:16px;height:16px;border-radius:3px}
+  #reel .att > * + *{margin-left:-10px}
+  @media (max-height:240px){#reel li.done,#reel li.next{display:none}}
+  /* he took something you said for later: one quick nod of the mark */
+  #think.nod{animation:nod .5s cubic-bezier(.3,1.6,.5,1)!important}
+  @keyframes nod{0%{transform:scale(1)}40%{transform:scale(1.3)}100%{transform:scale(1)}}
+  body.working #think{opacity:1;transform:scale(1);animation:breathe 3.2s ease-in-out infinite}
+  body.working #think svg{animation:turn 24s linear infinite}
+  @keyframes breathe{0%,100%{transform:scale(.88);opacity:.72}50%{transform:scale(1.04);opacity:.95}}
+  @keyframes turn{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){body.working #think,body.working #think svg{animation:none}}
+
+  /* captions: centered, big; his line warm white, yours yellow below */
+  .subs{position:fixed;left:0;right:0;bottom:6vh;z-index:15;display:flex;flex-direction:column;align-items:center;gap:0;pointer-events:none;padding:0 6vw;max-height:44vh;overflow:hidden;transition:opacity .3s ease}
+  /* menu open: captions keep showing, lifted above the cast strip and volumes; hover: above the name/Mute row */
+  .subs{transition:opacity .3s ease,bottom .3s ease}
+  body:hover .subs{bottom:calc(6vh + 22px)}
+  body.menu .subs{bottom:calc(6vh + 64px)}
+  body.menu .subs p{font-size:clamp(16px,1.6vw,24px)}
+  .subs p{max-width:40ch;max-height:calc(3 * 1.3em);overflow:hidden;text-align:center;font-size:clamp(22px,2.2vw,34px);line-height:1.3;color:#efe6d2;opacity:0;transition:opacity .45s ease}
+  .subs p.on{opacity:1}
+  /* typing to him: start typing anywhere (or press Return), Enter sends, Esc closes */
+  .type{position:fixed;left:50%;bottom:6vh;transform:translateX(-50%);z-index:20;width:min(40ch,86vw);background:none;border:0;outline:0;padding:0;
+    text-align:center;font:inherit;font-size:clamp(22px,2.2vw,34px);line-height:1.3;color:#cdb46a;caret-color:#cdb46a;opacity:0;pointer-events:none;transition:opacity .2s ease}
+  .type::placeholder{color:var(--y-faint)}
+  body.typing .type{opacity:1;pointer-events:auto}
+  body.typing .subs{opacity:0}
+  /* hover UI fades after a still pointer (WKWebView can keep :hover after the pointer leaves the window) */
+  body.still:not(.menu):not(.muted):not(.paused) .entry{opacity:0;pointer-events:none}
+  body.still:not(.muted):not(.paused) .row > *{display:none!important}
+  .subs p.hint{color:rgba(239,230,210,.85);text-shadow:0 1px 3px rgba(0,0,0,.9)}   /* information, not a link: his caption's colour and size */
+  .subs p.you{color:#cdb46a;margin-top:14px;transition:opacity .45s ease,max-height .5s ease .45s,margin-top .5s ease .45s}
+  .subs p.you:not(.on){max-height:0!important;margin-top:0}
+  .subs p.you.on{transition:opacity .45s ease .2s,max-height .2s ease,margin-top .2s ease}
+  @media (max-height: 420px), (max-width: 420px){
+    /* small window: full width, his line at most 2 lines, yours 1 line under it; never climbs over his face */
+    .subs{bottom:8px;padding:0 14px;max-height:none;overflow:visible}
+    body:hover .subs{bottom:30px}
+    body.menu .subs{opacity:0}
+    .subs p{font-size:13px;line-height:1.3;max-width:100%;max-height:none;text-shadow:0 1px 3px rgba(0,0,0,.9);
+      display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+    .subs p.you{-webkit-line-clamp:1;font-size:12px;margin-top:2px}
+    .att > *{width:28px;height:28px;border-radius:5px}
+    .att > * + *{margin-left:-18px}
+    #tray.on{height:28px;margin-top:4px}
+  }
+  @media (max-height: 160px), (max-width: 280px){
+    .subs p{font-size:12px}
+    .subs p.you{display:none}
+    /* tiny window, menu open: keep only the cast and the buttons */
+    body.menu .who,.cast .full{display:none}
+    .cast{gap:8px}
+    .member .lbl{display:none}
+  }
+
+  /* hide in a browser (no app): only "Show" stays, on hover */
+  body.no-ui .subs,body.no-ui .bl,body.no-ui .shade,body.no-ui .row > :not(#hideBtn){opacity:0!important;pointer-events:none!important}
+
+  .begin{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:12;font-size:15px;font-weight:500;line-height:1;white-space:nowrap;
+    color:var(--umber);background:var(--film);border:0;border-radius:999px;padding:13px 26px;cursor:pointer;
+    box-shadow:0 8px 24px rgba(0,0,0,.45);transition:opacity .8s ease,background .15s ease}
+  .begin:hover{background:#fff6e4}
+  @media (max-height: 420px), (max-width: 420px){ .begin{font-size:13px;padding:10px 20px} }
+  .begin.gone{opacity:0;pointer-events:none}
+
+  @media (prefers-reduced-motion: reduce){ .room img,.grain{animation:none} }
+  /* the hologram: both clips are drawn through one shader onto this canvas (see "his hologram" in the script) */
+  #holo{position:absolute;inset:0;width:100%;height:100%;display:block;transition:filter 4s ease}
+  .room video{visibility:hidden}   /* the hologram draws them; shown raw only if WebGL fails (no flash of WebKit's play button) */
+  body.noholo .room video{visibility:visible}
+  /* dozing: the room dims and he goes still; talking wakes him */
+  body.dozing #holo{filter:brightness(.45) saturate(.7)}
+  /* hidden to a badge: the window is a small rounded square of the face (he keeps listening and talking) */
+  body.mini > *:not(.room):not(script){visibility:hidden!important}
+  html.mini,body.mini{background:transparent!important}
+  body.mini .room{border-radius:28px;overflow:hidden;inset:0;border:0;box-shadow:none!important;outline:0}
+  body.mini .room > *:not(#holo):not(video){visibility:hidden}
+
+  /* ---------- the second window: New / Edit / Tune / Mission (its own native window in the app) ---------- */
+  .side{position:fixed;top:12px;right:12px;z-index:30;width:300px;height:min(400px,calc(100vh - 24px));border-radius:10px;background:#0d0d0c;
+    box-shadow:0 14px 36px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.4);padding:22px 22px 20px;display:flex;flex-direction:column;
+    font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y);font-size:12px;line-height:1;overflow:hidden}
+  .side[hidden]{display:none}
+  .side .x{position:absolute;top:10px;right:10px;width:32px;height:32px;font-size:22px;line-height:1;color:var(--y);opacity:.6;background:none;border:0;cursor:pointer}
+  .side .x:hover{opacity:1}
+  html.sidewin,html.sidewin body{background:#0d0d0c}
+  html.sidewin body > :not(.side):not(script){display:none!important}
+  html.sidewin .side{inset:0;width:auto;height:auto;border-radius:0;box-shadow:none;padding-top:30px}
+  .side h4{font-size:13px;font-weight:500;line-height:1.2;display:flex;gap:6px;align-items:baseline}
+  .side h4 span{font-size:11px;font-weight:400;color:var(--y-dim)}
+  .side .stack{margin-top:26px;display:flex;flex-direction:column;gap:22px}
+  .side .fl{font-size:11px;color:var(--y-dim);line-height:1;margin-bottom:6px}
+  .side .fv,.side select,.side input[type=text]{display:block;width:100%;font:13px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y);
+    padding:0 0 5px;min-height:18px;border:0;border-radius:0;outline:0;-webkit-appearance:none;appearance:none;cursor:pointer;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23efe6d2' fill-opacity='.5'/%3E%3C/svg%3E") right 2px top 5px / 8px 5px no-repeat}
+  .side input[type=text]{background:none;cursor:text}
+  .side select option{background:#1a1a1a;color:#efe6d2}
+  .side .note2{font-size:11px;line-height:1.4;color:var(--y-dim);margin-top:7px}
+  .side .err{font-size:11px;line-height:1.4;color:var(--y);margin-top:14px;min-height:15px}
+  .side .foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:12px;line-height:1}
+  .side .foot .l{display:flex;gap:16px}
+  .side button:disabled{color:var(--y-faint);cursor:default}
+  .side .chars{display:flex;gap:26px;margin-top:4px}
+  .side .char{display:flex;flex-direction:column;align-items:center;gap:9px;font-size:12px}
+  .side .char .big{width:64px;height:64px;border-radius:0;overflow:hidden;display:block;transition:opacity .2s ease,transform .2s ease}
+  .side .char .big img{width:100%;height:100%;object-fit:cover;display:block}
+  .side .chars.picked .char:not(.on) .big{opacity:.4}
+  .side .chars.picked .char:not(.on){color:var(--y-dim)}
+  .side .char:hover .big{opacity:1!important}
+  .side .face1{display:flex;align-items:center;gap:12px}
+  .side .face1 .big{width:44px;height:44px;border-radius:0;overflow:hidden;display:block}
+  .side .face1 .big img{width:100%;height:100%;object-fit:cover;display:block}
+  .side .trows{margin-top:26px;display:flex;flex-direction:column;gap:24px}
+  .side .trows .k{font-size:11px;color:var(--y-dim);margin-bottom:9px}
+  .side .opts{display:flex;gap:14px;flex-wrap:wrap;row-gap:8px}
+  .side .opts button{color:var(--y-dim)}
+  .side .opts button.on{color:var(--y)}
+  .side .opts button:hover{color:var(--y)}
+  .side .para{margin-top:18px;font-size:13px;line-height:1.6}
+  .side .para + .para{margin-top:12px}
+  .side .para.hk{margin-top:22px;font-size:11px;color:var(--y-dim)}
+  .side .paras > .para.hk:first-child{margin-top:18px}
+  .side .paras{flex:1 1 auto;overflow:auto;min-height:0;margin-bottom:16px}
+  .side .para{font-size:12.5px}
+  .side textarea{flex:1;min-height:0;margin:18px 0 14px;width:100%;background:none;border:0;outline:0;resize:none;padding:0;
+    font:12px/1.6 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y-dim)}
+  .side textarea:focus{color:var(--y)}
+  /* the work log: click the turning Claude mark. Live steps of each job, refreshed every 2s */
+  .wlog{position:fixed;top:34px;right:12px;z-index:18;width:min(340px,calc(100vw - 24px));max-height:min(62vh,520px);overflow-y:auto;
+    border-radius:10px;background:rgba(13,13,12,.94);box-shadow:0 14px 36px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.4);
+    padding:16px 18px 14px;font:11px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y);cursor:default}
+  .wlog[hidden]{display:none}
+  .wlog button{-webkit-appearance:none;appearance:none;background:none;border:0;padding:0;margin:0;cursor:pointer;font:inherit;color:inherit}
+  .wlog .job + .job{margin-top:16px}
+  .wlog .hd{display:flex;justify-content:space-between;gap:10px;font-size:12px;font-weight:500;line-height:1.2}
+  .wlog .hd .st{font-weight:400;color:var(--y-dim);white-space:nowrap}
+  .wlog .task{color:var(--y-dim);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .wlog ol{list-style:none;margin-top:7px;display:flex;flex-direction:column;gap:3px}
+  .wlog li{display:flex;gap:8px}
+  .wlog li .t{flex:none;width:30px;text-align:right;color:var(--y-faint);font-variant-numeric:tabular-nums}
+  .wlog li .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .wlog li.text .s{color:var(--y-dim);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .wlog .res{margin-top:6px;color:var(--y-dim)}
+  .wlog .none{color:var(--y-dim)}
+  .wlog .ft{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:12px}
+  .wlog .ft .stopw{display:flex;align-items:center;gap:6px}
+  .wlog .ft .stopw i{width:8px;height:8px;background:var(--y);display:inline-block;border-radius:1px}
+</style>
+</head>
+<body data-state="idle">
+<script>const MUSIC = false;   // no music (it crackled). Flip to bring it back.</script>
+<script>if (/[?&]panel=/.test(location.search)) document.documentElement.classList.add('sidewin')</script>
+
+<div class="room" id="room" aria-label="Lenny's room. Say Lenny, or click, to talk.">
+  <!-- just for fun: the wizard is the background. He holds still, and only moves while Lenny talks -->
+  <video id="idle" muted loop autoplay playsinline preload="auto" aria-hidden="true"></video>
+  <video id="wizard" muted loop playsinline preload="auto" aria-hidden="true"></video>
+  <script>/* open on whoever was on last time: no flash of Lenny before Leela */
+  (() => { let s = {}; try { s = JSON.parse(localStorage.getItem('lenny.me') || '{}'); } catch (e) {}
+    const w = s.face === 'woman'; window.__me = s;
+    document.getElementById('room').style.backgroundImage = `url(assets/${w ? 'woman' : 'man'}-idle.jpg)`;
+    document.getElementById('idle').src = w ? 'assets/woman-idle.mp4' : 'assets/man-idle.mp4';
+    document.getElementById('wizard').src = w ? 'assets/woman.mp4' : 'assets/man.mp4'; })();</script>
+  <canvas id="holo" aria-hidden="true"></canvas>
+  <ol id="reel" aria-live="polite"></ol>
+  <div id="think" aria-hidden="true"><svg viewBox="0 0 248 248"><path fill="#fff" d="M52.4285 162.873L98.7844 136.879L99.5485 134.602L98.7844 133.334H96.4921L88.7237 132.862L62.2346 132.153L39.3113 131.207L17.0249 130.026L11.4214 128.844L6.2 121.873L6.7094 118.447L11.4214 115.257L18.171 115.847L33.0711 116.911L55.485 118.447L71.6586 119.392L95.728 121.873H99.5485L100.058 120.337L98.7844 119.392L97.7656 118.447L74.5877 102.732L49.4995 86.1905L36.3823 76.62L29.3779 71.7757L25.8121 67.2858L24.2839 57.3608L30.6515 50.2716L39.3113 50.8623L41.4763 51.4531L50.2636 58.1879L68.9842 72.7209L93.4357 90.6804L97.0015 93.6343L98.4374 92.6652L98.6571 91.9801L97.0015 89.2625L83.757 65.2772L69.621 40.8192L63.2534 30.6579L61.5978 24.632C60.9565 22.1032 60.579 20.0111 60.579 17.4246L67.8381 7.49965L71.9133 6.19995L81.7193 7.49965L85.7946 11.0443L91.9074 24.9865L101.714 46.8451L116.996 76.62L121.453 85.4816L123.873 93.6343L124.764 96.1155H126.292V94.6976L127.566 77.9197L129.858 57.3608L132.15 30.8942L132.915 23.4505L136.608 14.4708L143.994 9.62643L149.725 12.344L154.437 19.0788L153.8 23.4505L150.998 41.6463L145.522 70.1215L141.957 89.2625H143.994L146.414 86.7813L156.093 74.0206L172.266 53.698L179.398 45.6635L187.803 36.802L193.152 32.5484H203.34L210.726 43.6549L207.415 55.1159L196.972 68.3492L188.312 79.5739L175.896 96.2095L168.191 109.585L168.882 110.689L170.738 110.53L198.755 104.504L213.91 101.787L231.994 98.7149L240.144 102.496L241.036 106.395L237.852 114.311L218.495 119.037L195.826 123.645L162.07 131.592L161.696 131.893L162.137 132.547L177.36 133.925L183.855 134.279H199.774L229.447 136.524L237.215 141.605L241.8 147.867L241.036 152.711L229.065 158.737L213.019 154.956L175.45 145.977L162.587 142.787H160.805V143.85L171.502 154.366L191.242 172.089L215.82 195.011L217.094 200.682L213.91 205.172L210.599 204.699L188.949 188.394L180.544 181.069L161.696 165.118H160.422V166.772L164.752 173.152L187.803 207.771L188.949 218.405L187.294 221.832L181.308 223.959L174.813 222.777L161.187 203.754L147.305 182.486L136.098 163.345L134.745 164.2L128.075 235.42L125.019 239.082L117.887 241.8L111.902 237.31L108.718 229.984L111.902 215.452L115.722 196.547L118.779 181.541L121.58 162.873L123.291 156.636L123.14 156.219L121.773 156.449L107.699 175.752L86.304 204.699L69.3663 222.777L65.291 224.431L58.2867 220.768L58.9235 214.27L62.8713 208.48L86.304 178.705L100.44 160.155L109.551 149.507L109.462 147.967L108.959 147.924L46.6977 188.512L35.6182 189.93L30.7788 185.44L31.4156 178.115L33.7079 175.752L52.4285 162.873Z"/></svg></div>
+    <div class="grain"></div>
+</div>
+
+<div class="shade" aria-hidden="true"></div>
+<div id="pond" aria-hidden="true"></div>
+<div id="look" aria-label="What you dropped"></div>
+<input class="type" id="type" type="text" autocomplete="off" spellcheck="true" placeholder="Type to Lenny" aria-label="Type to Lenny">
+<div class="subs" aria-live="polite"><p id="sub"></p><p id="you" class="you"></p><div id="tray" aria-label="Dropped files"></div></div>
+<button class="begin" id="begin">Click to begin</button>
+<script>if (window.webkit?.messageHandlers?.lenny) document.getElementById('begin').classList.add('gone')   // the app starts by itself</script>
+
+<!-- the cast strip. Rest: only the picture. Hover: name bottom left, Mute · Hide bottom right.
+     Menu (click the name, the Claude mark, or the picture): who top left, the cast bottom left, volumes + Pause · Mission · Tune bottom right -->
+<button class="who cs" id="who" title="Edit"><span class="nm"><span class="name" id="whoName">Lenny</span><span class="pen"><svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.2l2.3 2.3-8.4 8.4-3 .7.7-3z M10 3.7l2.3 2.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></span></span><span class="meta" id="whoProj">General</span></button>
+<div class="bl cs">
+  <div class="entry"><button class="ent" id="entry" aria-label="Open the menu"><span id="entryName">Lenny</span><span class="dim" id="entryProj">General</span><svg width="9" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 5 L5 1 L9 5" fill="none" stroke="rgba(239,230,210,.55)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+  <span class="stateword" id="stateWord"></span>
+  <div class="cast" id="cast" aria-label="Your companions"></div>
+</div>
+<div class="br cs">
+  <div class="ctrl" id="ctrl">
+    <div class="vol" id="volVoice"><span class="k">Voice</span><span class="dots" role="slider" aria-label="Voice volume" tabindex="0"></span></div>
+    <div class="vol" id="volMusic"><span class="k">Music</span><span class="dots" role="slider" aria-label="Music volume" tabindex="0"></span></div>
+    <div class="acts"><button id="missionBtn">Mission</button><button id="tuneBtn">Tune</button><button id="helpBtn">Help</button></div>
+  </div>
+  <div class="row">
+    <button class="dim" id="muteBtn" aria-pressed="false" title="Mute your mic (M)">Mute mic</button>
+    <button class="dim" id="hideBtn" aria-pressed="false" title="Hide">Hide</button>
+    <button id="resumeBtn">Resume</button>
+  </div>
+</div>
+
+<!-- top right while Claude works: the turning mark (+ how many projects) and Stop; shows even with the menu open -->
+<div class="work" id="work">
+    <button class="cbadge" id="cbadge" title="Working"><svg viewBox="0 0 248 248" width="13" height="13" aria-hidden="true"><path fill="#efe6d2" d="M52.4285 162.873L98.7844 136.879L99.5485 134.602L98.7844 133.334H96.4921L88.7237 132.862L62.2346 132.153L39.3113 131.207L17.0249 130.026L11.4214 128.844L6.2 121.873L6.7094 118.447L11.4214 115.257L18.171 115.847L33.0711 116.911L55.485 118.447L71.6586 119.392L95.728 121.873H99.5485L100.058 120.337L98.7844 119.392L97.7656 118.447L74.5877 102.732L49.4995 86.1905L36.3823 76.62L29.3779 71.7757L25.8121 67.2858L24.2839 57.3608L30.6515 50.2716L39.3113 50.8623L41.4763 51.4531L50.2636 58.1879L68.9842 72.7209L93.4357 90.6804L97.0015 93.6343L98.4374 92.6652L98.6571 91.9801L97.0015 89.2625L83.757 65.2772L69.621 40.8192L63.2534 30.6579L61.5978 24.632C60.9565 22.1032 60.579 20.0111 60.579 17.4246L67.8381 7.49965L71.9133 6.19995L81.7193 7.49965L85.7946 11.0443L91.9074 24.9865L101.714 46.8451L116.996 76.62L121.453 85.4816L123.873 93.6343L124.764 96.1155H126.292V94.6976L127.566 77.9197L129.858 57.3608L132.15 30.8942L132.915 23.4505L136.608 14.4708L143.994 9.62643L149.725 12.344L154.437 19.0788L153.8 23.4505L150.998 41.6463L145.522 70.1215L141.957 89.2625H143.994L146.414 86.7813L156.093 74.0206L172.266 53.698L179.398 45.6635L187.803 36.802L193.152 32.5484H203.34L210.726 43.6549L207.415 55.1159L196.972 68.3492L188.312 79.5739L175.896 96.2095L168.191 109.585L168.882 110.689L170.738 110.53L198.755 104.504L213.91 101.787L231.994 98.7149L240.144 102.496L241.036 106.395L237.852 114.311L218.495 119.037L195.826 123.645L162.07 131.592L161.696 131.893L162.137 132.547L177.36 133.925L183.855 134.279H199.774L229.447 136.524L237.215 141.605L241.8 147.867L241.036 152.711L229.065 158.737L213.019 154.956L175.45 145.977L162.587 142.787H160.805V143.85L171.502 154.366L191.242 172.089L215.82 195.011L217.094 200.682L213.91 205.172L210.599 204.699L188.949 188.394L180.544 181.069L161.696 165.118H160.422V166.772L164.752 173.152L187.803 207.771L188.949 218.405L187.294 221.832L181.308 223.959L174.813 222.777L161.187 203.754L147.305 182.486L136.098 163.345L134.745 164.2L128.075 235.42L125.019 239.082L117.887 241.8L111.902 237.31L108.718 229.984L111.902 215.452L115.722 196.547L118.779 181.541L121.58 162.873L123.291 156.636L123.14 156.219L121.773 156.449L107.699 175.752L86.304 204.699L69.3663 222.777L65.291 224.431L58.2867 220.768L58.9235 214.27L62.8713 208.48L86.304 178.705L100.44 160.155L109.551 149.507L109.462 147.967L108.959 147.924L46.6977 188.512L35.6182 189.93L30.7788 185.44L31.4156 178.115L33.7079 175.752L52.4285 162.873Z"/></svg><span id="cbadgeN" hidden>0</span></button>
+    <button class="stop" id="stopBtn" title="Stop what he's working on"><i></i><span class="dim">Stop</span></button>
+    <button class="menubtn" id="menuBtn" aria-label="Open the menu">Menu</button>
+</div>
+
+<!-- New / Edit / Tune / Mission: in the app these open in a second window beside this one (?panel=…); in a browser, over the page -->
+<aside class="side" id="side" hidden></aside>
+<!-- the work log: opens from the turning Claude mark -->
+<aside class="wlog" id="wlog" hidden aria-label="What Claude is doing"></aside>
+
+<script type="module">
+/*
+  How Lenny works. One exchange, start to finish:
+    1. EARS: a voice detector (Silero VAD) runs right here in the page. It sends nothing while the room is quiet.
+    2. TRANSCRIBE: while you talk, your audio streams to the server, which runs Apple's on-device speech
+       recognition (tools/hear-local): free, nothing leaves the Mac. ElevenLabs Scribe is the paid fallback,
+       only with a key. (live → /api/hear-live, or heard → /api/hear)
+    3. THINK: the text goes to his brain, a Claude Code session on this Mac (askClaude → /api/claude).
+       He decides whether it was meant for him; if not, he stays silent. Big jobs go to background workers.
+    4. SPEAK: his reply is read aloud by a Mac voice (free) or an ElevenLabs voice (paid, with a key).
+       (speak → /api/say)
+
+  Always on: there's no wake word. Every sentence goes to him and he skips what isn't for him
+  (TV, phone calls, you talking to someone else).
+  Talking over him fades him out over 300ms; he's never hard-cut.
+  Music: your own songs from music/ (/api/music) play underneath and turn down while he talks.
+*/
+const $ = id => document.getElementById(id);
+const PANEL = new URLSearchParams(location.search).get('panel');   // this page is the second window: New / Edit / Tune / Mission
+const APP = window.webkit?.messageHandlers?.lenny;                  // the Mac app (absent in a browser)
+const FACE_THUMB = f => `assets/thumb-${f === 'woman' ? 'woman' : 'lenny'}.jpg`;
+const projName = m => (m.folder || m.key) === 'general' ? 'General' : (m.project && m.project !== 'general' ? m.project : 'General');
+const MISSION = [
+  'Above all, you are nice. Nothing trumps that.',
+  'You are the face of Claude Code. They talk, Claude does the work, and you tell them what it found or did, in a few plain words.',
+  'You speak thoughtfully and slowly, aware of the person you are talking with and whether they are enjoying it.',
+  'If they get angry, you stay cool. It is not in your nature to be mad. You simply stop responding after a little bit until they get the point.',
+];
+
+/* ---------------- the second window ----------------
+   In the app, New / Edit / Tune / Mission open in their own window beside his (LennyApp.swift loads /?panel=<name>),
+   so nothing covers the face. Changes go back to the main window as messages (the app relays {toMain} to
+   window.__fromPanel there). In a plain browser the same panel opens over the page. */
+const Side = (() => {
+  const el = $('side');
+  const h = (tag, props = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'class') e.className = v; else if (k.startsWith('on')) e[k] = v;
+      else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
+    }
+    e.append(...kids.flat().filter(x => x != null && x !== false));
+    return e;
+  };
+  const btn = (text, onclick, cls = '') => h('button', { type: 'button', class: cls, onclick }, text);
+  const post = msg => PANEL ? APP?.postMessage({ toMain: msg }) : window.__fromPanel?.(msg);
+  const close = () => {
+    if (PANEL) return APP?.postMessage({ panel: null });
+    el.hidden = true; el.replaceChildren(); window.__fromPanel?.({ closed: true });
+  };
+  const api = body => fetch('/api/crew', { method: 'POST', body: JSON.stringify(body || {}) }).then(r => r.json())
+    .catch(() => ({ error: 'Lenny’s server didn’t answer.' }));
+  const saved = () => { post({ crew: true }); close(); };
+  const foot = (...left) => h('div', { class: 'foot' }, h('span', { class: 'l' }, left.slice(0, -1)), left[left.length - 1]);
+  const fail = msg => el.replaceChildren(h('h4', {}, 'Lenny'), h('p', { class: 'err' }, msg), foot(btn('Close', close), null));
+  const projSelect = (c, value) => {
+    const s = h('select', { 'aria-label': 'Works on' }, h('option', { value: 'general' }, 'None / General'),
+      (c.projects || []).map(p => h('option', { value: p.path }, p.name)));
+    if (value && value !== 'general' && ![...s.options].some(o => o.value === value)) s.append(h('option', { value }, value.split('/').pop()));
+    s.value = value || 'general';
+    return s;
+  };
+  const chars = c => c.characters || { lenny: { name: 'Lenny', face: 'lenny' }, leela: { name: 'Leela', face: 'woman' } };
+
+  // New: pick who (Lenny or Leela), then what they work on
+  async function newOne() {
+    const c = await api(); if (c.error) return fail(c.error);
+    const full = c.crew.length >= c.max;
+    let pick = null;
+    const err = h('p', { class: 'err' }, full ? 'Three are open. Close one to open another.' : '');
+    const proj = projSelect(c, 'general');
+    const step2 = h('div', { hidden: true }, h('div', { class: 'fl' }, 'Works on'), proj);
+    const go = btn('Create', async () => {
+      go.disabled = true; err.textContent = '';
+      const r = await api({ add: { character: pick, project: proj.value } });
+      go.disabled = false;
+      if (r.error) err.textContent = r.error; else saved();
+    });
+    go.disabled = true;
+    const row = h('div', { class: 'chars' });
+    for (const [k, ch] of Object.entries(chars(c))) {
+      const b = h('button', { type: 'button', class: 'char', onclick: () => {
+        pick = k; row.classList.add('picked'); [...row.children].forEach(x => x.classList.toggle('on', x === b));
+        step2.hidden = false; go.disabled = full; proj.focus();
+      } }, h('span', { class: 'big' }, h('img', { src: FACE_THUMB(ch.face), alt: '' })), ch.name);
+      row.append(b);
+    }
+    el.replaceChildren(h('h4', {}, 'New'), h('div', { class: 'stack' }, h('div', {}, h('div', { class: 'fl' }, 'Who'), row), step2),
+      err, foot(go, btn('Cancel', close, 'dim'), null));
+  }
+
+  // Edit one of them (the one you're talking to, unless a face's Change picked another): its project (a new one = a
+  // fresh conversation there), name, voice and face, or close it
+  async function edit(key) {
+    const c = await api(); if (c.error) return fail(c.error);
+    const m = c.crew.find(x => x.key === (key || c.active)) || c.crew.find(x => x.key === c.active) || c.crew[0];
+    const folder = m.folder || m.key;
+    const proj = projSelect(c, folder);
+    const note = h('p', { class: 'note2', hidden: true }, 'A new project starts a fresh conversation there.');
+    proj.onchange = () => { note.hidden = proj.value === folder; };
+    const voice = h('select', { 'aria-label': 'Voice' }, Object.entries(c.voices || {}).map(([k, n]) => h('option', { value: k }, n)));
+    if (![...voice.options].some(o => o.value === m.voice)) voice.append(h('option', { value: m.voice }, m.voice));
+    voice.value = m.voice;
+    let voiceTouched = false; voice.onchange = () => { voiceTouched = true; };
+    const name = h('input', { type: 'text', 'aria-label': 'Name', maxlength: 24, value: m.name });
+    let nameTouched = false; name.oninput = () => { nameTouched = true; title.firstChild.textContent = name.value.trim() || m.name; };
+    const title = h('h4', {}, m.name, h('span', {}, 'Edit'));
+    // Face: tapping one switches to that character, so the title and voice follow (unless the voice was picked by hand)
+    let face = m.face, picked = null;
+    const faces = h('div', { class: 'chars picked' });
+    const seen = new Set();
+    for (const ch of Object.values(chars(c))) {
+      if (seen.has(ch.face)) continue; seen.add(ch.face);
+      const b = h('button', { type: 'button', class: 'char' + (ch.face === face ? ' on' : ''), 'aria-label': 'Face: ' + ch.name, onclick: () => {
+        face = ch.face; [...faces.children].forEach(x => x.classList.toggle('on', x === b));
+        picked = ch;
+        if (!nameTouched) { name.value = ch.name; title.firstChild.textContent = ch.name; }
+        if (!voiceTouched) {
+          const v = ch.voice || m.voice;
+          if (![...voice.options].some(o => o.value === v)) voice.append(h('option', { value: v }, v));
+          voice.value = v;
+        }
+      } }, h('span', { class: 'big' }, h('img', { src: FACE_THUMB(ch.face), alt: '' })), ch.name);
+      faces.append(b);
+    }
+    const err = h('p', { class: 'err' });
+    let armed = false;
+    const shut = c.crew.length > 1 ? btn('Close this one', async () => {
+      if (!armed) { armed = true; shut.textContent = 'Close it? Click again'; return; }
+      const r = await api({ remove: m.key });
+      if (r.error) err.textContent = r.error; else saved();
+    }, 'faint') : null;
+    const go = btn('Save', async () => {
+      const e = { key: m.key };
+      if (voiceTouched && (voice.value !== m.voice || picked)) e.voice = voice.value;
+      if (proj.value !== folder) e.project = proj.value;
+      if (nameTouched && name.value.trim() && name.value.trim() !== m.name) e.name = name.value.trim();
+      if (picked && (face !== m.face || picked.name !== m.name)) e.face = face;   // also fixes an old Lenny-name-on-Leela-face mix
+      if (Object.keys(e).length === 1) return close();
+      go.disabled = true;
+      const r = await api({ edit: e });
+      go.disabled = false;
+      if (r.error) err.textContent = r.error; else saved();
+    });
+    el.replaceChildren(title, h('div', { class: 'stack' },
+      h('div', {}, h('div', { class: 'fl' }, 'Name'), name),
+      h('div', {}, h('div', { class: 'fl' }, 'Works on'), proj, note),
+      h('div', {}, h('div', { class: 'fl' }, 'Voice'), voice),
+      h('div', {}, h('div', { class: 'fl' }, 'Face'), faces)),
+      err, foot(go, btn('Cancel', close, 'dim'), shut));
+  }
+
+  // Tune: pace, hearing, mic boost, music. Each choice applies at once (the main window keeps the prefs)
+  async function tune() {
+    const p = JSON.parse(localStorage.getItem('lenny2') || '{}'), who = p.who || 'fred';
+    const near = (list, v) => list.reduce((a, b) => Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a)[1];
+    const choice = (list, v0, onPick) => {
+      let v = near(list, v0);
+      const row = h('span', { class: 'opts' });
+      const draw = () => row.replaceChildren(...list.map(([t, x]) => btn(t, () => { v = x; onPick(x); draw(); }, x === v ? 'on' : '')));
+      draw(); return row;
+    };
+    const line = (k, ...kids) => h('div', {}, h('div', { class: 'k' }, k), h('div', { class: 'opts' }, kids));
+    const music = await fetch('/api/music').then(r => r.json()).catch(() => []);
+    el.replaceChildren(h('h4', {}, 'Tune'), h('div', { class: 'trows' },
+      line('Speaking pace', choice([['Slower', .75], ['Natural', .85], ['Faster', 1]], p.tts?.[who]?.speed ?? .85, v => post({ speed: v }))),
+      line('Hearing', choice([['Keen', .35], ['Normal', .5], ['Strict', .8]], p.sens ?? .5, v => post({ sens: v }))),
+      line('Mic boost', choice([['Off', 1], ['Low', 1.6], ['Medium', 2.5], ['High', 4]], p.boost ?? 1.6, v => post({ boost: v }))),
+      APP && line('Keep on top', choice([['On', 1], ['Off', 0]], +(new URLSearchParams(location.search).get('top') ?? 1), v => APP.postMessage({ onTop: !!v }))),
+      MUSIC && line('Music', ...(music.length
+        ? [h('span', {}, music.length === 1 ? '1 song' : `${music.length} songs`), btn('Play', () => post({ music: 'play' }), 'dim'), btn('Stop', () => post({ music: 'stop' }), 'dim')]
+        : [h('span', {}, 'Put your own songs in the music folder.')])),
+      MUSIC && line('Music volume', choice([['Off', 0], ['Low', 2 / 7], ['Medium', 4 / 7], ['High', 6 / 7]], p.vol ?? 4 / 7, v => post({ vol: v })))),
+      foot(btn('Hear him', () => post({ hear: true }), 'dim'), btn('Done', close)));
+  }
+
+  // Mission: his brief. Edit opens his character in full (prompt.md); saving it applies from the next thing you say
+  // (the server restarts his brain with the new text before his next turn)
+  async function mission() {
+    const c = await api(); const m = c.crew?.find(x => x.key === c.active);
+    const view = () => el.replaceChildren(h('h4', {}, 'Mission', h('span', {}, m ? m.name : 'Lenny')),
+      h('div', { class: 'paras' }, MISSION.map(t => h('p', { class: 'para' }, t))),
+      foot(btn('Close', close), btn('Edit', editIt, 'dim'), null));
+    async function editIt() {
+      const cfg = await fetch('/api/config').then(r => r.json()).catch(e => ({ error: e.message }));
+      const ta = h('textarea', { 'aria-label': 'His character', spellcheck: 'false' });
+      ta.value = cfg.prompt || '';
+      const err = h('p', { class: 'err' }, cfg.error ? 'Couldn’t load his character: ' + cfg.error : '');
+      const go = btn('Save', async () => {
+        go.disabled = true; err.textContent = 'Saving…';
+        const r = await fetch('/api/prompt', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ prompt: ta.value }) })
+          .then(r => r.json()).catch(e => ({ error: e.message }));
+        go.disabled = false;
+        err.textContent = r.error ? 'Not saved: ' + r.error : 'Saved. He thinks this way from the next thing you say.';
+      });
+      go.disabled = !!cfg.error;
+      el.replaceChildren(h('h4', {}, 'Mission', h('span', {}, 'his character, in full')), ta, err, foot(go, btn('Cancel', view, 'dim'), null));
+      ta.focus();
+    }
+    view();
+  }
+
+  // Help: everything he does, in a few lines each. Only opens when asked (Menu › Help)
+  function help() {
+    const sec = (t, ...ps) => [h('p', { class: 'para hk' }, t), ...ps.map(x => h('p', { class: 'para' }, x))];
+    el.replaceChildren(h('h4', {}, 'Help', h('span', {}, 'what he can do')), h('div', { class: 'paras' },
+      sec('Stuck?',
+        'Ask him to fix it. He is Claude Code, so he can read and change his own setup, check his logs and tell you what went wrong.'),
+      sec('Voice, face and name',
+        'Click Menu at the top right, his name, or his picture for the menu. In the menu, the pencil by his name (top left) changes his face, name or voice. Hover a face at the bottom left and click Change: pick a voice, a face (Lenny or Leela), a name, or the project it works on.',
+        'His voice is Jamie (Premium), Leela’s is Serena (Premium). If he sounds robotic, download them free: System Settings › Accessibility › Read & Speak › System Voice › ⓘ › Manage Voices. They show up in his list on their own.'),
+      sec('Talking',
+        'Just talk. He listens while his window is open, and you don’t need to say his name.',
+        'Or type: start typing anywhere. Enter sends, Esc closes.',
+        'Drop a picture or a file on him. It sits on the right edge and goes with what you say next (“what’s wrong with this?”). Under it: “Waiting for you”, then “With Lenny” once he has it. Several files stack; click to flip through. × (or Esc) clears it. Say nothing and he takes a look and asks.',
+        'Say “hang on” or “not talking to you” and he stays quiet until you say his name.'),
+      sec('Work',
+        'Ask for real work and Claude Code does it, with your files, connectors and browser, then he tells you what it found or did. While he works the Claude mark turns over his head with what he’s doing right now under it; click it to see each step. On a long job he checks in.',
+        'Keep talking while he works: what you ask shows under what he’s doing, faint, and he takes it as soon as he’s done. Say “stop” (or click Stop) to drop the job.',
+        'Each one keeps its own project and remembers it. Say “let’s work on” a project to switch. The list shows folder names.',
+        'Up to three at once: + New in the menu. Click a face to switch.',
+        'A connector’s login broke? He opens Terminal for you: type /mcp, pick it, then Reconnect.'),
+      sec('His window',
+        'Mute mic (or M): he can’t hear you, and he goes grey so you can see it. Hide: he shrinks to the corner.',
+        'He stays on top of other windows. Turn that off in Tune, or with ⌘T.',
+        'Tune: how fast he talks, how keen his hearing is, mic boost, keep on top.',
+        'Mission: his character. Edit it to change how he talks.',
+        'After ten quiet minutes he dozes and the room dims. Talk to wake him.'),
+      sec('What he keeps',
+        'Everything stays on this Mac, in the Lenny folder: each day’s transcript in sessions, and everything he heard in heard.log. Claude Code keeps its usual history in ~/.claude/projects. Delete any of it anytime.',
+        'What you say goes to Anthropic through your Claude Code login, and to ElevenLabs if you use a paid voice.'),
+      sec('Who made him',
+        'Cody Borden. linkedin.com/in/codyborden')),
+      foot(btn('Done', close), null));
+  }
+
+  const open = name => {
+    el.hidden = false;
+    const [nm, arg] = (name || '').split(/:(.*)/s);   // "edit:<key>" edits that one (plain "edit" = the one you're talking to)
+    ({ new: newOne, edit, tune, mission, help }[nm] || close)(arg);
+  };
+  // easy to close: a × in the corner (added after each render), Esc, or a click anywhere outside it
+  new MutationObserver(() => {
+    if (!el.hidden && !el.querySelector('.x')) el.append(btn('×', close, 'x'));
+  }).observe(el, { childList: true });
+  if (!PANEL) addEventListener('pointerdown', e => { if (!el.hidden && !el.contains(e.target)) { e.stopPropagation(); close(); } }, true);
+  return { open, close };
+})();
+
+if (PANEL) {
+  $('room').remove();                                   // no video, no ears, no voice, no music in this window
+  window.__esc = Side.close;
+  addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); Side.close(); } });
+  Side.open(PANEL);
+} else {
+/* ---------------- prefs: saved in this browser, survive reloads ---------------- */
+const VOICE_DEFAULT = { speed: .85, stability: .6, similarity: .75 };   // pace, and ElevenLabs voice settings
+const prefs = Object.assign({ boost: 1.6, voice: 1, vol: 4 / 7, quiet: 120, sens: .5, who: 'fred', tts: {} },
+  JSON.parse(localStorage.getItem('lenny2') || '{}'));
+const save = () => localStorage.setItem('lenny2', JSON.stringify(prefs));
+const vs = () => Object.assign({}, VOICE_DEFAULT, prefs.tts[prefs.who]);
+
+/* ---------------- captions ---------------- */
+// two lines at the bottom: his words (white) and yours (yellow)
+let youT, subT;
+// your line: shows what he heard, fades after 9s
+function you(text) {
+  const p = $('you'); clearTimeout(youT);
+  p.textContent = tail(text, small() ? 44 : 220); p.classList.add('on');
+  youT = setTimeout(() => p.classList.remove('on'), 9000);
+}
+// the small app window: captions get shorter pieces
+const small = () => innerHeight < 420 || innerWidth < 420;
+// a long thing you said: keep the end of it (the newest words), cut at a space, never mid-word
+function tail(t, max) {
+  t = (t || '').trim(); if (t.length <= max) return t;
+  const cut = t.slice(-max), sp = cut.indexOf(' ');
+  return '…' + (sp >= 0 ? cut.slice(sp + 1) : cut);
+}
+// his line (or a hint): fades in when it appears, fades out when cleared. `hold` = auto-hide after that many ms.
+// Already showing? The words swap in place: a reply's next piece never blinks the caption (or the shade under it) off.
+let subSwap = 0;
+function sub(text, { hint = false, hold = 0 } = {}) {
+  const p = $('sub'); clearTimeout(subT); clearTimeout(subSwap);
+  const show = () => {
+    p.textContent = text; p.classList.toggle('hint', hint);
+    if (text) p.classList.add('on');
+    if (hold) subT = setTimeout(() => p.classList.remove('on'), hold);
+  };
+  if (text && p.classList.contains('on')) return show();
+  p.classList.remove('on');
+  subSwap = setTimeout(show, text ? 300 : 0);
+}
+// captions on screen = the bottom gradient deepens under them
+new MutationObserver(() => document.body.classList.toggle('cap', $('sub').classList.contains('on') || $('you').classList.contains('on')))
+  .observe($('subs') || document.querySelector('.subs'), { subtree: true, attributes: true, attributeFilter: ['class'] });
+// idle / listening / thinking / speaking. CSS reads this (the lamp brightens while he thinks)
+/* ---------------- his hologram ----------------
+   The trick: a glitchy screen is forgiven for not lip-syncing. Both clips (breathing, talking) are
+   drawn through one shader. His voice's loudness, frame by frame, makes the image tear into sideways
+   bands, split its colour and brighten, so every syllable lands on screen even when his lips don't match.
+   Quiet = calm scanlines and a faint shimmer. Falls back to the plain videos if WebGL isn't there. */
+(function hologram() {
+  const cv = $('holo'), gl = cv.getContext('webgl', { premultipliedAlpha: false });
+  const idleV = $('idle'), talkV = $('wizard');
+  if (!gl) { cv.remove(); document.body.classList.add('noholo'); return; }
+  const vs = `attribute vec2 p; varying vec2 uv; void main(){ uv = p * .5 + .5; uv.y = 1. - uv.y; gl_Position = vec4(p, 0., 1.); }`;
+  const fs = `precision mediump float;
+    varying vec2 uv; uniform sampler2D idle, talk; uniform float mixT, level, time, aspect;
+    float h(float n){ return fract(sin(n) * 43758.5453); }
+    vec4 pick(vec2 q){ return mix(texture2D(idle, q), texture2D(talk, q), mixT); }
+    void main(){
+      // cover-fit the 16:9 video, face held a little above centre (object-position 50% 30%)
+      vec2 q = uv; float va = 16. / 9.;
+      if (aspect > va) { float s = va / aspect; q.y = q.y * s + (1. - s) * .30; }
+      else { float s = aspect / va; q.x = q.x * s + (1. - s) * .5; }
+      // tearing: horizontal bands slide sideways when he's loud
+      float band = floor(q.y * 46.) + floor(time * 14.);
+      float tear = step(.86 - level * .55, h(band)) * (h(band + 7.) - .5) * level * .06;
+      tear = clamp(tear, -.024, .024);   // trim only the most extreme tears (~20% off the peaks)
+      float body = 1. - .92 * smoothstep(.55, .66, q.y);   // below the chin: his body barely tears, the face does
+      tear *= body;
+      q.x += tear;
+      // colour split grows with his voice
+      float sp = min(.0012 + level * .009 * body, .0082);   // same, for the biggest colour splits (gentler on his body)
+      vec3 c = vec3(pick(q + vec2(sp, 0.)).r, pick(q).g, pick(q - vec2(sp, 0.)).b);
+      gl_FragColor = vec4(c, 1.);
+    }`;
+  const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { console.warn('[lenny] hologram', gl.getProgramInfoLog(pr)); cv.remove(); document.body.classList.add('noholo'); return; }
+  gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const tex = unit => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
+  const tI = tex(0), tT = tex(1);
+  gl.uniform1i(gl.getUniformLocation(pr, 'idle'), 0); gl.uniform1i(gl.getUniformLocation(pr, 'talk'), 1);
+  const U = n => gl.getUniformLocation(pr, n), uMix = U('mixT'), uLevel = U('level'), uTime = U('time'), uAsp = U('aspect');
+  const buf = new Float32Array(1024);
+  let mixT = 0, level = 0, started = false, lastLoud = -1e9;
+  let peak = 0, speakSince = 0, wasTalking = false;   // some WebViews (Lenny.app) hand the analyser silence
+  const up = (unit, t, v) => { if (v.readyState >= 2) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); return true; } return false; };
+  function frame(now) {
+    const dpr = 1, w = cv.clientWidth * dpr | 0, h2 = cv.clientHeight * dpr | 0;
+    if (cv.width !== w || cv.height !== h2) { cv.width = w; cv.height = h2; gl.viewport(0, 0, w, h2); frame.drawn = false; }
+    const talking = document.body.dataset.state === 'speaking';
+    let raw = 0;
+    if (meter && talking) { meter.getFloatTimeDomainData(buf); let s2 = 0; for (const v of buf) s2 += v * v; raw = Math.min(1, Math.sqrt(s2 / buf.length) * 7); }
+    // his mouth moves only while sound is actually coming out: in the silence before his first word,
+    // between sentences and after his last, the talking clip fades back to the breathing one
+    if (talking && !wasTalking) { speakSince = now; peak = 0; }
+    wasTalking = talking;
+    peak = Math.max(peak, raw);
+    // the meter reads (near) flat while he's audibly talking: fake syllables so his mouth and the glitch still go
+    if (talking && peak < .08 && now - speakSince > 300) raw = .2 + .55 * Math.abs(Math.sin(now / 95) * Math.sin(now / 41));
+    if (raw > .06) lastLoud = now;
+    const voiced = talking;   // the talking face stays up for the whole line, pauses included
+    mixT += ((voiced ? 1 : 0) - mixT) * .2;
+    // every change of clip glitches: the crossfades inside the idle loop, its wrap-around, and talk <-> idle
+    // glitch at each switch inside the idle loop: into his "waiting" clip (7.64s) and the wrap back to the start
+    const it = idleV.currentTime, cuts = [].concat((FACES[faceNow] || FACES.lenny).cut, (idleV.duration || 11.56) - .2);
+    // the Mac app's WebView sometimes never starts the autoplaying idle clip: it sat on frame 0 and the
+    // "clip just started" glitch below fired forever. Nudge it (once a second), and only glitch a clip that's playing.
+    if (idleV.paused && now - (frame.kick || 0) > 1000) { frame.kick = now; idleV.play().catch(() => {}); }
+    let burst = 0;
+    if (!idleV.paused) for (const c0 of cuts) { const d = it - c0; if (d > -.05 && d < .5) burst = Math.max(burst, Math.sin(Math.min(1, (d + .05) / .5) * Math.PI) * .75); }
+    if (it < .3 && !idleV.paused) burst = Math.max(burst, (.3 - it) / .3 * .75);
+    if (mixT > .06 && mixT < .94) burst = Math.max(burst, .7);
+    raw = Math.max(raw, burst);
+    level += (raw - level) * (raw > level ? .5 : .15);   // jump up on a syllable, ease down after
+    // upload a video frame only when it changed (the clips are 24fps, the screen 60+), and the talking clip only
+    // while it shows: uploading two 1600x900 frames every refresh made Lenny lag other apps' scrolling
+    const nI = idleV.currentTime !== frame.lastI, showT = mixT > .01, nT = showT && talkV.currentTime !== frame.lastT;
+    const okI = nI ? up(0, tI, idleV) : idleV.readyState >= 2, okT = showT && (nT ? up(1, tT, talkV) : talkV.readyState >= 2);
+    if (nI) frame.lastI = idleV.currentTime; if (nT) frame.lastT = talkV.currentTime;
+    if (!nI && !nT && level < .002 && Math.abs(mixT - Math.round(mixT)) < .002 && frame.drawn) { requestAnimationFrame(frame); return; }
+    frame.drawn = true;
+    if (okI || okT) {
+      if (!started) { started = true; document.body.classList.add('holo'); }
+      gl.uniform1f(uMix, okT ? mixT : 0); gl.uniform1f(uLevel, level); gl.uniform1f(uTime, now / 1000); gl.uniform1f(uAsp, w / h2);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  // Low Power Mode: WebKit (Lenny.app, Safari) refuses to autoplay video until you click. Any click starts the face.
+  addEventListener('pointerdown', () => { if (idleV.paused) idleV.play().catch(() => {}); if (talkV.paused) talkV.play().catch(() => {}); }, true);
+})();
+
+const setState = s => {
+  document.body.dataset.state = s;
+  const w = $('wizard');                       // the wizard talks only while Lenny does
+  // the talking clip keeps running underneath (hidden), so her mouth is already moving the instant she speaks;
+  // pausing it and calling play() on each line made the picture start talking late
+  if (w.paused) w.play().catch(() => {});
+};
+
+/* ---------------- one audio graph: music + his voice ----------------
+   Two players, each through its own volume knob (a gain). Gains let us fade smoothly instead of
+   jumping volume, which is what makes the music fade in and under him, and him fade out instead of clicking. */
+let ac, musicGain, lennyGain, meter;
+const player = new Audio(), mouth = new Audio();
+mouth.crossOrigin = 'anonymous';
+function graph() {
+  if (ac) return;
+  ac = new AudioContext();
+  musicGain = ac.createGain(); musicGain.gain.value = 0;
+  ac.createMediaElementSource(player).connect(musicGain).connect(ac.destination);
+  lennyGain = ac.createGain(); lennyGain.gain.value = 0;
+  // a deeper voice: the server lowers the pitch 1.5 semitones (pitch=-1.5 on /api/say) and adds the chest EQ
+  ac.createMediaElementSource(mouth).connect(lennyGain).connect(ac.destination);
+  meter = ac.createAnalyser(); meter.fftSize = 1024; lennyGain.connect(meter);   // his loudness drives the hologram's flicker
+}
+// glide a volume knob to `to` over `secs` seconds
+function ramp(g, to, secs) {
+  if (!g) return;
+  const t = ac.currentTime;
+  g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(to, t + secs);
+}
+
+/* ---------------- music (free: your own songs, from the music/ folder) ----------------
+   Everything in music/ loads on its own; audio files dropped on the window are added too. Each song fades
+   in over 4s, the next one starts when it ends, and the music turns down while he talks (DUCK). */
+let tracks = [], ti = 0, wantMusic = false;
+const DUCK = .3;                                   // the music's share of its volume while he talks
+const musicLevel = () => prefs.vol * (speaking ? DUCK : 1);
+function play(i) {
+  if (!MUSIC) return;
+  if (!tracks.length) return;
+  wantMusic = true;
+  graph();
+  ti = (i + tracks.length) % tracks.length;
+  player.src = tracks[ti].url;
+  musicGain.gain.cancelScheduledValues(ac.currentTime); musicGain.gain.setValueAtTime(0, ac.currentTime);
+  player.play().then(() => ramp(musicGain, musicLevel(), 4)).catch(e => console.warn('[lenny] music', e));
+}
+function stopMusic() {
+  wantMusic = false;
+  if (!musicGain || player.paused) return;
+  ramp(musicGain, 0, .8);
+  setTimeout(() => { if (!wantMusic) player.pause(); }, 850);
+}
+// he's talking: turn the music down; he's done: bring it back up, slower
+function duck(on) { if (musicGain && !player.paused) ramp(musicGain, on ? prefs.vol * DUCK : prefs.vol, on ? .3 : 1.2); }
+player.onended = () => { play(ti + 1); introduce(); };
+// Like a late-night radio host, now and then he says a line before the next song. Only if you haven't
+// talked in a while, he isn't dozing, and the song has a line in music/<song>.txt (the first line is said).
+async function introduce() {
+  if (!entered || paused || speaking || dozing || Date.now() - lastHeard < 180000 || Math.random() > .4) return;
+  const t = tracks[ti]; if (!t || !t.url.startsWith('music/')) return;
+  const said = await fetch(t.url.replace(/\.[^.]+$/, '.txt')).then(r => r.ok ? r.text() : '').catch(() => '');
+  const first = said.split('\n').map(x => x.trim()).find(Boolean);
+  if (first && !speaking) speak(first);
+}
+const nowPlaying = () => (tracks.length && !player.paused ? tracks[ti].name : '');
+function addFiles(list) {
+  if (!MUSIC) return;
+  const fresh = [...list].filter(f => f.type.startsWith('audio/')).map(f => ({ name: f.name.replace(/\.[^.]+$/, ''), url: URL.createObjectURL(f) }));
+  if (!fresh.length) return;
+  const first = !tracks.length; tracks.push(...fresh);
+  if (entered && !paused && (first || player.paused)) play(first ? 0 : ti);
+}
+// files dropped on him: audio joins the songs; anything else (a picture, a PDF, a zip) goes to him with what you say next
+let dropped = [], dropT = 0;
+function attEl(list, max = 3) {
+  const a = document.createElement('span'); a.className = 'att';
+  for (const d of list.slice(0, max)) {
+    if (d.url) { const im = new Image(); im.src = d.url; im.alt = ''; a.append(im); }
+    else { const t = document.createElement('span'); t.className = 'tile'; t.textContent = d.ext || 'FILE'; a.append(t); }
+  }
+  if (list.length > max) { const m = document.createElement('span'); m.className = 'more'; m.textContent = '+' + (list.length - max); a.append(m); }
+  return a;
+}
+function ripple(x, y) {
+  const r = document.createElement('div'); r.className = 'ripple';
+  r.style.left = x + 'px'; r.style.top = y + 'px'; r.style.setProperty('--r', Math.round(Math.hypot(innerWidth, innerHeight) * 1.1) + 'px');
+  r.innerHTML = '<i></i>'; document.body.append(r); setTimeout(() => r.remove(), 1300);
+}
+// side by side: him left, what you dropped right. Too narrow a window: the small tray under your words instead
+let lookI = 0, lookT = 0, lastTalk = 0;
+const roomy = () => innerWidth >= 300 && innerHeight >= 190;
+function drawLook() {
+  const L = $('look'), d = dropped.length ? dropped : lookList; if (!d.length) return;
+  lookI = Math.min(lookI, d.length - 1);
+  const kids = [];
+  if (d.length > 1) kids.push(Object.assign(document.createElement('div'), { className: 'card back' }));
+  const it = d[lookI], c = document.createElement('div'); c.className = 'card';
+  if (it.url) { const im = new Image(); im.src = it.url; im.alt = ''; c.append(im); }
+  else { const f = document.createElement('div'); f.className = 'file'; const b = document.createElement('b'); b.textContent = it.ext || 'FILE'; f.append(b, it.name || ''); c.append(f); }
+  kids.push(c);
+  if (d.length > 1) kids.push(Object.assign(document.createElement('div'), { className: 'n', textContent: `${lookI + 1} of ${d.length}` }));
+  const sent = L.classList.contains('sent'), lbl = sent ? 'Put it away' : 'Take it back';   // before he has it: take it back. After: just put it away
+  const x = Object.assign(document.createElement('button'), { className: 'x', title: lbl }); x.innerHTML = '<svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>';   // a drawn cross: a text × never sits centred
+  x.setAttribute('aria-label', lbl);
+  x.onclick = e => { e.stopPropagation(); dropped = []; clearTimeout(dropT); closeLook(); };
+  kids.push(x);
+  const st = document.createElement('div'); st.className = 'st';
+  if (L.classList.contains('sent')) st.innerHTML = $('think').querySelector('svg').outerHTML + '<span>With Lenny</span>';
+  else st.textContent = 'Waiting for you';
+  kids.push(st);
+  L.replaceChildren(...kids);
+}
+function lookSent() {   // only the line under it changes, nothing redraws
+  const L = $('look'); if (L.classList.contains('sent')) return; L.classList.add('sent');
+  const st = L.querySelector('.st'); if (st) st.innerHTML = $('think').querySelector('svg').outerHTML + '<span>With Lenny</span>';
+  const x = L.querySelector('.x'); if (x) { x.title = 'Put it away'; x.setAttribute('aria-label', 'Put it away'); }
+}
+let lookList = [];
+function openLook(from) {
+  lookList = dropped.slice(); lookI = lookList.length - 1; $('look').classList.remove('sent'); drawLook();
+  document.body.classList.add('split'); lastTalk = Date.now();
+}
+function closeLook() { document.body.classList.remove('split'); }
+$('look').addEventListener('click', e => {   // click: the next one in the stack (round and round)
+  e.stopPropagation(); const d = dropped.length ? dropped : lookList;
+  if (d.length > 1) { lookI = (lookI + 1) % d.length; drawLook(); }
+});
+// it closes on its own once the conversation about it has gone quiet for a while
+setInterval(() => {
+  if (speaking || hearing || brainBusy) lastTalk = Date.now();
+  if (document.body.classList.contains('split') && !dropped.length && Date.now() - lastTalk > 30000) closeLook();
+}, 1000);
+// the picture glides from where you let go to its place in the tray (one smooth move, no re-layout after)
+function showDropped(from) {
+  const tray = $('tray'); clearTimeout(trayT);
+  tray.classList.remove('sent'); tray.replaceChildren(attEl(dropped)); tray.classList.add('on');
+  const first = tray.querySelector('.att > *'), d = dropped[dropped.length - 1];
+  if (!from || !first || !d?.url || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  first.style.opacity = '0';
+  requestAnimationFrame(() => requestAnimationFrame(() => {   // after the tray has opened: its real spot
+    const to = first.getBoundingClientRect(), S = 132;
+    const g = new Image(); g.src = d.url; g.className = 'ghost'; g.style.width = g.style.height = S + 'px'; document.body.append(g);
+    const a = g.animate([
+      { transform: `translate(${from.x - S / 2}px,${from.y - S / 2}px) scale(.6) rotate(-4deg)`, opacity: 0 },
+      { transform: `translate(${from.x - S / 2}px,${from.y - S / 2 - 6}px) scale(1) rotate(-2deg)`, opacity: 1, offset: .22 },
+      { transform: `translate(${to.left}px,${to.top}px) scale(${to.width / S}) rotate(0deg)`, opacity: 1 },
+    ], { duration: 900, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+    a.onfinish = () => { first.style.transition = 'none'; first.style.opacity = '1'; g.remove(); };
+  }));
+}
+let trayT = 0;
+function trayGone() { const t = $('tray'); t.classList.add('sent'); clearTimeout(trayT); trayT = setTimeout(() => { t.classList.remove('on', 'sent'); t.replaceChildren(); }, 2000); }
+async function dropIn(files, x, y) {
+  ripple(x, y);
+  for (const f of files) {
+    const r = await fetch('/api/drop', { method: 'POST', headers: { 'X-File-Name': encodeURIComponent(f.name) }, body: f })
+      .then(r => r.json()).catch(() => ({}));
+    if (!r.path) { sub('He couldn’t take ' + f.name + '.', { hint: true, hold: 6000 }); continue; }
+    dropped.push({ path: r.path, name: f.name, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : null, ext: (f.name.split('.').pop() || '').slice(0, 4).toUpperCase() });
+  }
+  if (!dropped.length) return;
+  if (roomy()) openLook({ x, y }); else showDropped({ x, y });
+  if (!speaking && !brainBusy) speak('Got it.').then(() => setState(awake() ? 'listening' : 'idle'));   // like being handed something
+  wake?.(); roomMode = false;
+  // nothing said within a few seconds: he takes a quick look and asks what it's for
+  clearTimeout(dropT); dropT = setTimeout(function quiet() {
+    if (!dropped.length) return;
+    if (hearing || transcribing || speaking) { dropT = setTimeout(quiet, 1500); return; }
+    ask('[They said nothing with it yet. Take one quick look, say in a few words what it is, and ask what they want done with it.]');
+  }, 7000);
+}
+addEventListener('dragenter', e => { if (e.dataTransfer?.types?.includes('Files')) document.body.classList.add('pond'); });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('pond'); });
+addEventListener('drop', e => {
+  e.preventDefault(); document.body.classList.remove('pond');
+  const fs = [...(e.dataTransfer?.files || [])];
+  addFiles(fs);
+  const rest = fs.filter(f => !f.type.startsWith('audio/'));
+  if (rest.length) dropIn(rest, e.clientX || innerWidth / 2, e.clientY || innerHeight / 2);
+});
+fetch('/api/music').then(r => r.ok ? r.json() : []).then(list => {
+  tracks.push(...list.map(f => ({ name: f.replace(/\.[^.]+$/, ''), url: 'music/' + encodeURIComponent(f) })));
+  if (wantMusic && player.paused && entered && !paused) play(ti);
+}).catch(() => {});
+
+/* ---------------- his voice ---------------- */
+let speaking = false, sayN = 0, sayDone = null;   // sayDone(false) = the line was cut off
+/* ElevenLabs reads a line differently with nothing before it. Give it what he said last, and before he's said
+   anything, a passage in his usual tone, so every reply sits in the same voice. */
+const SEED = "There's a moment in Steinbeck, roughly, where a man sits on the porch and lets the evening come to him. Nothing needs to happen. I think he had it right.";
+let lastSaid = SEED;
+// his own voice coming back through the laptop speakers: if what the mic heard is mostly words he just said, it's him
+let saidRecent = [], lastSpokeEnd = 0;
+const words = t => (t.toLowerCase().match(/[a-z']+/g) || []);
+function isEcho(text) {
+  const w = words(text); if (!w.length) return false;
+  const mine = new Set(saidRecent.flatMap(x => x.w));
+  return w.filter(x => mine.has(x)).length / w.length >= 0.7;
+}
+// strip any [stage directions] the model writes, so he doesn't read them aloud
+function clean(t) { return (t || '').replace(/\[[^\]]*\]\s*/g, '').trim(); }
+// SPEAK. Streams his reply from /api/say into the `mouth` player.
+// `sayN` numbers each line, so a reply that arrives after you've talked over him is ignored.
+function speak(text) {
+  text = clean(text);
+  if (!text) return Promise.resolve();
+  sayDone?.(false);                              // a newer line replaces one still playing
+  const my = ++sayN, v = vs();
+  const q = new URLSearchParams({ who: prefs.who, text, prev: lastSaid, pitch: -1.5, speed: v.speed, stability: v.stability, similarity: v.similarity });
+  lastSaid = text;
+  saidRecent.push({ t: Date.now(), w: words(text) }); saidRecent = saidRecent.filter(x => Date.now() - x.t < 30000);
+  graph();
+  mouth.src = '/api/say?' + q;
+  speaking = true; dipped = false; setState('thinking');
+  return new Promise(fin => {
+    let over = false;
+    const done = ok => { if (over) return; over = true; if (sayDone === cut) sayDone = null; fin(ok); };
+    const cut = () => done(false); sayDone = cut;
+    mouth.onplaying = () => {
+      if (my !== sayN) return;
+      setState('speaking');
+      duck(true);
+      follow(text, my);
+      lennyGain.gain.cancelScheduledValues(ac.currentTime); lennyGain.gain.setValueAtTime(prefs.voice * .75, ac.currentTime);
+      ramp(lennyGain, prefs.voice, .15);
+    };
+    // finished (or failed): back to listening
+    mouth.onended = () => { lastSpokeEnd = Date.now(); if (my === sayN) { speaking = false; duck(false); setState(awake() ? 'listening' : 'idle'); } done(my === sayN); };
+    // his voice failed (no voice, no ffmpeg, ElevenLabs refused): show the words, and why is in server.log
+    mouth.onerror = () => {
+      if (my !== sayN || !mouth.getAttribute('src')) return done(false);
+      speaking = false; duck(false); setState(awake() ? 'listening' : 'idle');
+      console.warn('[lenny] voice failed for:', text); sub(text, { hold: 8000 }); done(true);
+    };
+    // the browser refused to play (rare): at least show what he said
+    mouth.play().catch(e => { console.warn('[lenny] voice', e); speaking = false; duck(false); setState('listening'); sub(text, { hold: 8000 }); done(true); });
+  });
+}
+/* long replies show a sentence or two at a time, moving along with his voice */
+function pieces(text) {
+  const max = small() ? (innerWidth < 300 ? 44 : 64) : 110, out = [];
+  // a sentence longer than one piece is split at its commas, then at spaces (never mid-word)
+  const split = s => {
+    if (s.length <= max) return [s];
+    const res = []; let cur = '';
+    for (const w of s.match(/[^,;:—]+[,;:—]+\s*|[^,;:—]+$/g) || [s]) {
+      for (const bit of w.length > max ? w.split(/(?<=\s)/) : [w]) {
+        if (cur && (cur + bit).trim().length > max) { res.push(cur); cur = ''; }
+        cur += bit;
+      }
+    }
+    if (cur) res.push(cur);
+    return res;
+  };
+  for (const s of (text.match(/[^.!?…]+[.!?…]+["'”’)]*\s*|[^.!?…]+$/g) || [text]).flatMap(split)) {
+    const last = out[out.length - 1];
+    if (last && (last + s).length <= max) out[out.length - 1] = last + s; else out.push(s);
+  }
+  return out.map(x => x.trim()).filter(Boolean);
+}
+// moves the caption along with his voice: works out how far through the audio he is,
+// and shows the piece of text at that point. If the length isn't known yet, guesses 13 letters/sec.
+function follow(text, my) {
+  const parts = pieces(text), starts = [];
+  let n = 0; for (const x of parts) { starts.push(n); n += x.length + 1; }
+  let shown = -1;
+  const tick = () => {
+    if (my !== sayN) return;
+    const d = isFinite(mouth.duration) && mouth.duration > 0 ? mouth.duration : n / 13;
+    const at = (mouth.currentTime / d) * n;
+    let i = 0; while (i + 1 < parts.length && starts[i + 1] <= at) i++;
+    if (i !== shown) { shown = i; sub(parts[i]); }
+    if (speaking) requestAnimationFrame(tick);
+    else if (my === sayN) setTimeout(() => sub(''), 4000);
+  };
+  tick();
+}
+/* a sound while he talks: he drops to a murmur, not a stop. Real words then stop him (hush); a cough, a clatter
+   or his own voice coming back through the speakers lets him carry on at full volume. */
+let dipped = false;
+function dip(on) {
+  if (on === dipped) return; dipped = on;
+  if (speaking) ramp(lennyGain, on ? prefs.voice * .3 : prefs.voice, .15);
+}
+/* talking over him: he trails off, never clicks */
+function hush(ms = 300) {
+  dipped = false;
+  if (!speaking) return;
+  sayN++; speaking = false; sayDone?.(false);
+  ramp(lennyGain, 0, ms / 1000); duck(false);
+  setTimeout(() => { mouth.pause(); mouth.removeAttribute('src'); mouth.load(); }, ms + 20);
+  setState('listening');
+}
+
+/* ---------------- the transcript ----------------
+   Every exchange is written to sessions/<date>.txt on the server. */
+function jot(who, text) {
+  fetch('/api/log', { method: 'POST', body: JSON.stringify({ who, text }) }).catch(() => {});
+}
+/* ---------------- his brain: Claude Code on this Mac ---------------- */
+// the moment Claude starts real work (a tool), he acknowledges like a person would, then answers when it's done.
+// A few short lines, cached by the server after their first use, so they play instantly.
+const MOMENT = ['Okay, one moment.', 'One sec.', 'Let me see.', 'Hang on.'];
+// a person makes a little sound when a question takes a beat: if his answer isn't back in FILL_MS, he says one.
+// Fast answers (most are ~1s) never get one, so it doesn't turn into a tic.
+const FILL = ['One sec.', 'Let me see.'], FILL_MS = 3000;
+// a long job: he checks in now and then (first at ~20s, then every ~40s) so a quiet stretch never looks broken
+const CHECKIN = ['Still on it.', 'Still working on it.', 'Bear with me, still going.'];
+// pre-make every short line in his current voice, so they play the instant they're needed (cached forever after)
+let warmed = '';
+function warmLines() {
+  const v = vs(), key = prefs.who + v.speed;
+  if (warmed === key) return; warmed = key;
+  for (const t of [...FILL, ...MOMENT, ...CHECKIN, 'Still on that. One sec.', 'Got it.'])
+    fetch('/api/say?' + new URLSearchParams({ who: prefs.who, text: t, pitch: -1.5, speed: v.speed, stability: v.stability, similarity: v.similarity })).then(r => r.arrayBuffer()).catch(() => {});
+}
+setTimeout(warmLines, 4000); setInterval(warmLines, 30000);
+// he said "one sec" / "let me see": show it. The Claude badge appears (without hovering) and spins until he answers.
+let brainWorking = false;
+// stop: the button, or saying "stop" / "never mind" while he's working
+const STOP_SAID = /^(ok(ay)?,? )?(lenny,? )?(stop|stop (that|it|working)|never ?mind|cancel( that| it)?|forget it)[.!]*$/i;
+let stopGen = 0;   // bumped by Stop: any answer from before it is thrown away
+async function stopWork() {
+  stopGen++; hush(); held = ''; clearTimeout(heldT); pending = [];
+  try { await fetch('/api/stop', { method: 'POST', body: '{}' }); } catch (e) {}
+  busyNow(false); $('cbadgeN').hidden = true; document.body.classList.remove('busy'); $('cbadge').classList.remove('busy');
+  jot('lenny', 'Stopped.'); speak('Stopped.');
+}
+$('stopBtn').addEventListener('click', stopWork);
+// --- the reel: plain words for what he's doing, from his live tool steps ---
+let nowStep = '', doneReq = '', curReq = '', stepT = 0, tipT = 0, curThumbs = [];
+const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+function plain(st) {   // 'Edit: index.html' -> 'Writing index.html'
+  const m = /^([^:]+):\s*(.*)$/.exec(st || ''); if (!m) return st === 'Updated its to-do list' ? 'Planning it out' : cap(st || '');
+  const [, k, v] = m;
+  if (k === 'Edit') return 'Writing ' + v;
+  if (k === 'Read') return 'Reading ' + v;
+  if (k === 'Search files') return 'Looking through files';
+  if (k === 'Web search') return 'Searching the web for ' + v;
+  if (k === 'Fetch') return 'Reading ' + v;
+  if (k === 'Helper') return cap(v);
+  if (k === 'Bash') return /\s/.test(v) && !/[|&;$=\/]/.test(v) && v.length > 14 ? cap(v) : 'Working in Terminal';
+  if (k === 'Chrome') return /^open /.test(v) ? 'Opening ' + v.slice(5) : 'Working in Chrome';
+  return 'Checking ' + cap(k);
+}
+const said = t => tail(String(t || '').replace(/^(\[[^\]]*\]\s*)+/, '') || 'The file you dropped', 70);
+function drawReel() {
+  const rows = [];
+  if (doneReq) rows.push(['done', '✓ ' + said(doneReq)]);
+  rows.push(['now', nowStep || 'Thinking']);
+  for (const p of pending) rows.push(['next', said(p)]);
+  const ol = $('reel'), old = [...ol.children].map(li => li.textContent);
+  ol.replaceChildren(...rows.map(([c, t]) => { const li = document.createElement('li'); li.className = c; li.textContent = t; if (c === 'now' && curThumbs.length) li.prepend(attEl(curThumbs, 2)); if (!old.includes(li.textContent)) li.classList.add('in'); return li; }));
+  requestAnimationFrame(() => requestAnimationFrame(() => ol.querySelectorAll('.in').forEach(li => li.classList.remove('in'))));
+}
+async function followSteps() {
+  const r = await fetch('/api/working', { method: 'POST', body: '{}' }).then(r => r.json()).catch(() => null);
+  const st = r?.brain?.busy && r.brain.steps?.filter(x => x.k === 'tool').pop();
+  if (st) { const p = plain(st.s); if (p !== nowStep) { nowStep = p; drawReel(); } }
+}
+function busyNow(on) {
+  brainWorking = on; document.body.classList.toggle('working', on); paintBusy();
+  clearInterval(stepT); clearTimeout(tipT);
+  if (on) {
+    drawReel(); followSteps(); stepT = setInterval(followSteps, 1500);
+    // once ever, out loud: how talking works while he's busy (taught by him, not by a label on screen)
+    if (!localStorage.getItem('lennyBusyTip')) tipT = setTimeout(() => {
+      if (!brainWorking || speaking || hearing) return;
+      localStorage.setItem('lennyBusyTip', '1'); speak('You can keep talking while I work, or say stop.').then(() => setState('thinking'));
+    }, 9000);
+  } else { nowStep = ''; }
+}
+function paintBusy() {
+  const live = !$('cbadgeN').hidden;                        // background jobs running
+  document.body.classList.toggle('busy', brainWorking || live);
+  $('cbadge').classList.toggle('busy', brainWorking || live);
+  if (brainWorking && !live) $('cbadge').title = 'Checking…';
+}
+async function askClaude(text, report = false) {
+  let reply = '', acked = false, answered = false; const gen = stopGen;
+  // the Claude badge + Stop show only once real work starts (a tool call, or the filler wait), not for every "hi"
+  // no "Let me see." after a greeting or a few words: nothing to look up, it just sounds odd
+  const chat = text.trim().split(/\s+/).length <= 4 || /^(hey|hi|hello|yo|morning|evening)\b/i.test(text.trim());
+  const filler = (report || chat) ? 0 : setTimeout(() => {
+    if (acked || speaking || hearing) return;
+    acked = true; busyNow(true); const w = FILL[Math.floor(Math.random() * FILL.length)];
+    speak(w).then(() => setState('thinking'));
+  }, FILL_MS);
+  const t0 = Date.now(); let nextCheck = 20000, ci = 0;
+  const checkin = setInterval(() => {
+    const el = Date.now() - t0;
+    if (gen !== stopGen || !brainWorking || el < nextCheck || speaking || hearing || paused) return;
+    nextCheck = el + 40000;
+    const w = nowStep && nowStep !== 'Thinking' ? `Still on it. ${nowStep}.` : CHECKIN[ci++ % CHECKIN.length];
+    speak(w).then(() => setState('thinking'));
+  }, 1000);
+  const ab = new AbortController(), abT = setTimeout(() => ab.abort(), 960000);
+  try {
+    // the song that's on, so he knows what's playing if it comes up
+    const now = !report && nowPlaying() ? `[Now playing: ${nowPlaying()}] ` : '';
+    const r = await fetch('/api/claude', { method: 'POST', body: JSON.stringify({ text: now + text }), signal: ab.signal });
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { value, done } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) {
+        const ln = buf.slice(0, i); buf = buf.slice(i + 1); if (!ln.trim()) continue;
+        const m = JSON.parse(ln);
+        if (m.working) busyNow(true);
+        if (m.working && !acked && !speaking) {
+          if (gen !== stopGen) continue;
+          acked = true; busyNow(true); const w = MOMENT[Math.floor(Math.random() * MOMENT.length)];
+          jot('lenny', w); speak(w).then(() => setState('thinking'));
+        }
+        if ('reply' in m) { reply = m.reply || ''; answered = true; }
+      }
+    }
+  } catch (e) { console.warn('[lenny] brain', e); }
+  finally { clearTimeout(abT); clearInterval(checkin); }
+  // no answer line at all = the server or the brain failed (an empty reply is a deliberate silence): say so, never go quiet
+  // (the server answers within ~90s even if the brain hangs; the client gives up at 110s so he never waits in silence)
+  if (!answered && gen === stopGen) reply = "That didn't go through. Say it again?";
+  clearTimeout(filler);
+  busyNow(false);
+  if (acked) await new Promise(r => { const t = setInterval(() => { if (!speaking) { clearInterval(t); r(); } }, 100); });   // let "one moment" finish
+  return gen === stopGen ? reply.trim() : '';   // stopped meanwhile: say nothing
+}
+// he's one mind: while he's busy with something, what you say waits in `pending`, and goes to him as ONE
+// message when he's free (no queue of stale replies). He says so once, like a person mid-task would.
+let brainBusy = false, pending = [];
+// ---- the crew: who you're talking to. Switching = a different Claude thread, name and voice.
+let crew = null;
+// each Lenny has a face: an idle loop and a talking loop. `cut` = the clip's internal cut, where the hologram glitches.
+const FACES = { lenny: { idle: 'assets/man-idle.mp4', talk: 'assets/man.mp4', cut: 7.64 },
+                woman: { idle: 'assets/woman-idle.mp4', talk: 'assets/woman.mp4', cut: [] } };   // her idle loop has no inner cut; it glitches at the wrap
+let faceNow = window.__me?.face === 'woman' ? 'woman' : 'lenny';
+if (window.__me?.name) $('whoName').textContent = $('entryName').textContent = window.__me.name;
+function setFace(k) {
+  const f = FACES[k] || FACES.lenny; if (k === faceNow) return; faceNow = k;
+  const i = $('idle'), t = $('wizard');
+  $('room').style.backgroundImage = `url(${f.idle.replace(/\.mp4.*/, '.jpg')})`;
+  i.src = f.idle; t.src = f.talk; i.play().catch(() => {});
+  if (document.body.dataset.state === 'speaking') t.play().catch(() => {});
+}
+function applyCrew(c) {
+  if (!c || c.error || !c.crew) return c;
+  crew = c;
+  const me = c.crew.find(m => m.key === c.active) || c.crew[0];
+  if (me) {
+    if (prefs.who !== me.voice) { prefs.who = me.voice; save(); }
+    setFace(me.face || 'lenny');
+    $('whoName').textContent = $('entryName').textContent = me.name;
+    try { localStorage.setItem('lenny.me', JSON.stringify({ face: me.face || 'lenny', name: me.name })); } catch (e) {}
+    $('whoProj').textContent = projName(me) === 'General' ? 'General' : 'Project ' + projName(me);
+    $('entryProj').textContent = projName(me);
+    if (prevActive && prevActive !== c.active) flashName();   // switched (by tap, by voice, or a new one): his name shows 3s
+    prevActive = c.active;
+  }
+  drawCast();
+  return c;
+}
+// after a switch the new name sits top left for 3s, then fades
+let prevActive = null, nameT = 0;
+function flashName() {
+  document.body.classList.add('named'); clearTimeout(nameT);
+  nameT = setTimeout(() => document.body.classList.remove('named'), 3000);
+}
+// the cast: one round face per open instance, its project under it (names repeat), a dot by the active one, + New last
+let castSig = '';
+function drawCast() {
+  const c = crew, box = $('cast'); if (!c) return;
+  // the 5s refresh redraws only when something changed, so a face's Change / × (or a half-done close) isn't wiped
+  const sig = JSON.stringify([c.active, c.max, c.crew.map(m => [m.key, m.name, m.face, projName(m)])]);
+  if (sig === castSig && box.children.length) return; castSig = sig;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  box.replaceChildren();
+  const full = c.crew.length >= c.max;
+  box.classList.toggle('isfull', full);
+  for (const m of c.crew) {
+    const on = m.key === c.active, who = `${m.name} · ${projName(m)}`;
+    const d = el('div', 'member' + (on ? '' : ' off')); d.dataset.k = m.key;
+    const b = el('button', 'face'); b.title = on ? who : `Talk to ${who}`;
+    const t = el('span', 't'), img = el('img'); img.src = FACE_THUMB(m.face); img.alt = m.name; t.append(img);
+    const l = el('span', 'lbl'); if (on) l.append(el('i')); l.append(el('span', '', projName(m)));
+    b.append(t, l);
+    const chg = el('button', 'chg', 'Change'); chg.setAttribute('aria-label', `Change ${who}: face, project, name, voice`);
+    d.append(b, chg);
+    if (c.crew.length > 1) {   // the last one can be changed, never closed
+      const x = el('button', 'mx', '×'); x.title = 'Close'; x.setAttribute('aria-label', `Close ${who}`); d.append(x);
+    }
+    box.append(d);
+  }
+  if (!full) {
+    const b = el('button', 'member new'); b.dataset.new = '1';
+    b.append(el('span', 'plus', '+'), el('span', 'lbl', 'New')); box.append(b);
+  } else box.append(el('span', 'full', 'Close one with its × to open another'));
+}
+const crewCall = body => fetch('/api/crew', { method: 'POST', body: JSON.stringify(body || {}) }).then(r => r.json()).then(applyCrew).catch(() => null);
+crewCall();
+setInterval(() => { if (!brainBusy) crewCall(); }, 5000);   // he may switch by voice
+// close one: × once arms it ("Close?" under the face), a second × within 4s closes it. Same two steps as the panel.
+let armT = 0;
+function disarm() {
+  clearTimeout(armT);
+  for (const x of $('cast').querySelectorAll('.member.arming')) {
+    x.classList.remove('arming'); x.querySelector('.mx').title = 'Close';
+    const c = crew?.crew.find(m => m.key === x.dataset.k); if (c) x.querySelector('.lbl > span:last-child').textContent = projName(c);
+  }
+}
+let pressT = 0, pressed = false;   // a long press (or right-click) on a face shows its Change and ×
+$('cast').addEventListener('pointerdown', e => {
+  const m = e.target.closest('.member[data-k]'); pressed = false; clearTimeout(pressT);
+  if (m && e.target.closest('.face')) pressT = setTimeout(() => { pressed = true; reveal(m); }, 550);
+});
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('cast').addEventListener(ev, () => clearTimeout(pressT));
+$('cast').addEventListener('contextmenu', e => { const m = e.target.closest('.member[data-k]'); if (m) { e.preventDefault(); reveal(m); } });
+function reveal(m) { for (const x of $('cast').querySelectorAll('.member.reveal')) if (x !== m) x.classList.remove('reveal'); m.classList.add('reveal'); }
+addEventListener('pointerdown', e => {
+  if (!e.target.closest?.('.member.reveal')) for (const x of document.querySelectorAll('.member.reveal')) x.classList.remove('reveal');
+  if (!e.target.closest?.('.member.arming .mx')) disarm();
+}, true);
+$('cast').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.new) return openPanel('new');
+  const m = b.closest('.member'), k = m?.dataset.k; if (!crew || !k) return;
+  if (b.classList.contains('chg')) return openPanel('edit:' + k);
+  if (b.classList.contains('mx')) {
+    if (!m.classList.contains('arming')) {
+      disarm(); m.classList.add('arming');
+      m.querySelector('.lbl > span:last-child').textContent = 'Close?'; b.title = 'Click again to close';
+      armT = setTimeout(disarm, 4000); return;
+    }
+    clearTimeout(armT);
+    if (k === crew.active) hush();
+    const r = await fetch('/api/crew', { method: 'POST', body: JSON.stringify({ remove: k }) }).then(r => r.json()).catch(() => null);
+    if (r?.error) sub(r.error, { hint: true, hold: 5000 });
+    applyCrew(r);
+    return;
+  }
+  if (pressed) { pressed = false; return; }   // that was a long press: it showed Change and ×, it isn't a switch
+  if (k === crew.active) return;
+  hush(); document.body.classList.add('switching');
+  [...$('cast').children].forEach(x => x.classList.toggle('pick', x === m));
+  await crewCall({ switch: k });
+  document.body.classList.remove('switching', 'menu');
+});
+$('who').onclick = () => openPanel('edit');
+$('entry').onclick = $('menuBtn').onclick = () => document.body.classList.add('menu');
+$('missionBtn').onclick = () => openPanel('mission');
+$('tuneBtn').onclick = () => openPanel('tune');
+$('helpBtn').onclick = () => openPanel('help');
+
+/* ---------------- the second window: open, close, and what it sends back ---------------- */
+let sideOpen = null;
+function openPanel(name) {
+  document.body.classList.remove('menu');
+  sideOpen = name;
+  // the app opens it in its own window; a browser shows it over the page
+  if (APP && window.__panels) APP.postMessage({ panel: name.replace(/:(.*)/s, (_, k) => ':' + encodeURIComponent(k)) }); else Side.open(name);
+}
+function closePanel() {
+  if (!sideOpen) return;
+  sideOpen = null;
+  if (APP && window.__panels) APP.postMessage({ panel: null }); else Side.close();
+}
+window.__fromPanel = msg => {
+  if (msg.closed) sideOpen = null;
+  if (msg.crew) crewCall();
+  if (msg.speed) { prefs.tts[prefs.who] = Object.assign(vs(), { speed: +msg.speed }); save(); warmLines(); }
+  if (msg.hear) { graph(); ac.resume(); speak("I'm here. Take your time."); }
+  if (msg.sens) { prefs.sens = +msg.sens; save(); ears?.setOptions({ positiveSpeechThreshold: prefs.sens, negativeSpeechThreshold: prefs.sens - .15 }); }
+  if (msg.boost) { prefs.boost = +msg.boost; save(); if (ears) { closeEars(); openEars().catch(e => console.warn(e)); } }
+  if (msg.vol != null) setVol(msg.vol);
+  if (msg.music === 'play' && !paused) { graph(); ac.resume(); if (player.paused) play(ti); }
+  if (msg.music === 'stop') stopMusic();
+};
+// the Claude mark, bottom right while he works: the number = projects being worked on right now (General counts as one);
+// hover it for what they are, click it for the work log
+setInterval(async () => {
+  const r = await fetch('/api/working', { method: 'POST', body: '{}' }).then(r => r.json()).catch(() => null);
+  if (r && r.jobs) { lastWork = r; drawBadge(r.jobs); }
+}, 3000);
+function drawBadge(js) {
+  const live = js.filter(j => j.status === 'running' || j.status === 'queued');
+  const projects = new Set(live.map(j => j.project || 'General'));
+  $('cbadgeN').hidden = !projects.size;
+  $('cbadgeN').textContent = projects.size;
+  $('cbadge').title = live.length ? live.map(j => `${j.project || 'General'}: ${j.task}`).join('\n') : 'Working';
+  paintBusy();
+}
+// click the mark: the work log (each job's last steps, live), not the menu
+const wlog = $('wlog');
+let wlogT = 0, lastWork = null;   // lastWork: the badge's newest /api/working answer, so the log opens filled
+function stepRow(st) {
+  const li = document.createElement('li'); li.className = st.k === 'text' ? 'text' : '';
+  const t = document.createElement('span'); t.className = 't'; t.textContent = st.t < 60 ? st.t + 's' : Math.floor(st.t / 60) + 'm';
+  const s = document.createElement('span'); s.className = 's'; s.textContent = st.s; s.title = st.s;
+  li.append(t, s); return li;
+}
+function drawLog(r) {
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const kids = [];
+  if (r?.brain?.steps?.length) {                        // the brain itself, using tools in this turn
+    const b = el('div', 'job'), hd = el('div', 'hd');
+    hd.append(el('span', '', (crew?.crew?.find(m => m.key === crew.active)?.name || 'Lenny') + ', this turn'),
+              el('span', 'st', r.brain.busy ? `working · ${r.brain.secs}s` : 'just now'));
+    const ol = el('ol'); r.brain.steps.forEach(st => ol.append(stepRow(st)));
+    b.append(hd, ol); kids.push(b);
+  }
+  for (const j of (r?.jobs || []).slice().reverse()) {
+    const b = el('div', 'job'), hd = el('div', 'hd');
+    const st = j.status === 'running' ? `running · ${j.mins}m` : j.status === 'queued' ? 'waiting' : j.status;
+    hd.append(el('span', '', `#${j.id} ${j.project || 'General'}`), el('span', 'st', st));
+    b.append(hd, el('div', 'task', j.task));
+    const ol = el('ol');
+    (j.steps || []).forEach(s => ol.append(stepRow(s)));
+    if (!j.steps?.length && j.status !== 'done') ol.append(el('li', 'none', 'Starting…'));
+    b.append(ol);
+    if (j.status === 'done' && j.result) b.append(el('div', 'res', j.result));
+    kids.push(b);
+  }
+  if (!kids.length) kids.push(el('div', 'none', 'Nothing running.'));
+  const ft = el('div', 'ft'), close = el('button', 'dim', 'Close');
+  close.onclick = e => { e.stopPropagation(); closeLog(); };
+  ft.append(close);
+  const live = (r?.jobs || []).some(j => j.status === 'running' || j.status === 'queued') || r?.brain?.busy;
+  if (live) { const stp = el('button', 'stopw'); stp.append(el('i'), el('span', 'dim', 'Stop')); stp.onclick = e => { e.stopPropagation(); stopWork(); pollLog(); }; ft.append(stp); }
+  const keep = wlog.scrollTop; wlog.replaceChildren(...kids, ft); wlog.scrollTop = keep;
+}
+async function pollLog() {
+  const r = await fetch('/api/working', { method: 'POST', body: '{}' }).then(r => r.json()).catch(() => null);
+  if (r && !wlog.hidden) drawLog(r);
+}
+function openLog() { wlog.hidden = false; document.body.classList.remove('menu'); drawLog(lastWork); pollLog(); clearInterval(wlogT); wlogT = setInterval(pollLog, 2000); }
+function closeLog() { wlog.hidden = true; clearInterval(wlogT); }
+$('cbadge').onclick = $('think').onclick = e => { e.stopPropagation(); wlog.hidden ? openLog() : closeLog(); };   // the mark over his head: each step, live
+wlog.addEventListener('click', e => e.stopPropagation());
+addEventListener('pointerdown', e => { if (!wlog.hidden && !wlog.contains(e.target) && !$('cbadge').contains(e.target) && !$('think').contains(e.target)) closeLog(); }, true);
+// background jobs (tools/job.sh) report here; he tells you at a quiet moment
+setInterval(async () => {
+  if (brainBusy || speaking || !entered || paused || Date.now() - lastHeard < 1500) return;
+  const r = await fetch('/api/jobs', { method: 'POST', body: '{}' }).then(r => r.json()).catch(() => ({ done: [] }));
+  if (r.done && r.done.length) ask(r.done.map(j => `[Job #${j.id} finished: ${j.result}]`).join(" "), { report: true });
+}, 4000);
+async function ask(text, { report = false } = {}) {
+  if (brainBusy) {
+    if (dropped.length) { const ds = dropped; dropped = []; clearTimeout(dropT); trayGone(); lookSent(); text = `[They dropped: ${ds.map(d => d.path).join(', ')}] ` + text; }
+    pending.push(text);
+    // held for when he's done: marked Next, and the mark nods. Nothing said out loud, so the work isn't interrupted
+    drawReel();
+    const t = $('think'); t.classList.remove('nod'); void t.offsetWidth; t.classList.add('nod'); setTimeout(() => t.classList.remove('nod'), 520);
+    return false;
+  }
+  brainBusy = true; curReq = report ? '' : text;
+  curThumbs = [];
+  if (!report && dropped.length) {   // what you dropped goes with this line: his brain opens the files itself
+    const ds = dropped; dropped = []; clearTimeout(dropT); curThumbs = ds; trayGone(); lookSent();   // he has it: the tray lets go, the panel says so
+    text = `[They dropped ${ds.length === 1 ? 'a file' : ds.length + ' files'} on you: ${ds.map(d => d.path).join(', ')}. Open ${ds.length === 1 ? 'it' : 'them'} to see.] ` + text;
+  }
+  try { return await askOnce(text, { report }); }
+  finally {
+    brainBusy = false;
+    // the next one rolls into the main slot; the one just finished sits above it, faint, until that's done too
+    if (pending.length) { doneReq = curReq; const more = pending.join(' … '); pending = []; setTimeout(() => ask(`[Said while you were busy:] ${more}`), 50); }
+    else doneReq = '';
+  }
+}
+async function askOnce(text, { report = false } = {}) {
+  setState('thinking');
+  const reply = await askClaude(text, report);
+  jot('you', text);
+  if (!report) skips = reply ? 0 : skips + 1;
+  if (skips >= 3 && !roomMode) { roomMode = true; console.log('[lenny] people are talking to each other: only his name wakes him now'); }
+  let said = null;
+  if (reply) { jot('lenny', clean(reply)); said = await speak(reply); } else setState('listening');
+  return said;
+}
+let lastHeard = 0, hearing = false, transcribing = 0;
+
+/* ---------------- his ears: the voice detector, then speech to text ---------------- */
+// his name (and what speech recognition mishears it as): wakes him out of room mode
+const ASIDE_ANY = /\b(not talking to you|(give me|wait|hang on|hold on|one) (a )?(minute|min|sec|second|moment)|ignore (me|this)|stop listening|go quiet|be quiet|quiet mode|talking to (someone|somebody) else)\b/i;
+const ASIDE_SHORT = /\b(hang on|hold on|hold up|wait|shh+)\b/i;   // only as a short line on its own ("Hang on, Lenny"), not "hang on the wall"
+const ASIDE = { test: t => ASIDE_ANY.test(t) || (ASIDE_SHORT.test(t) && t.trim().split(/\s+/).length <= 5) };
+const WAKE_LENNY = /\b(lenny|lennie|leni|lenni|lenny's|lenin|benny|kenny|lainey|laney|vonnie|leny|linny)\b/i;
+const WAKE_LEELA = /\b(leela|lela|leila|lila|leelah|layla|lena|leah|lia|lea|delila|lela's|leela's)\b/i;
+// any of the crew's names wakes them (each Lenny can be renamed, so their own name counts too)
+const WAKE = { test: t => WAKE_LENNY.test(t) || WAKE_LEELA.test(t) ||
+  (crew?.crew || []).some(m => m.name && new RegExp('\\b' + m.name.replace(/[^a-z]/gi, '') + '\\b', 'i').test(t)) };
+let ears = null, entered = false, paused = false;
+const awake = () => entered && !paused;   // always on: every sentence goes to him, he decides
+// packs the detector's raw audio into a .wav file for /api/hear
+function wav(samples, rate = 16000) {
+  const b = new ArrayBuffer(44 + samples.length * 2), v = new DataView(b);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  samples.forEach((x, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 0x7fff, true));
+  return new Blob([b], { type: 'audio/wav' });
+}
+// dozing: after DOZE_MS of quiet the room dims; talking wakes him. Room mode: see heardText.
+let dozing = false, dozeT, roomMode = false, skips = 0;
+const DOZE_MS = 10 * 60 * 1000;
+function nod() {
+  clearTimeout(dozeT);
+  dozeT = setTimeout(() => { if (speaking || paused) return nod(); dozing = true; document.body.classList.add('dozing'); }, DOZE_MS);
+}
+function wake() { if (dozing) { dozing = false; document.body.classList.remove('dozing'); } nod(); }
+/* LIVE EARS: while you talk, your audio streams to the Mac's own speech engine (free, on this Mac),
+   your words show up as you say them, and the text is ready ~0.2s after you stop. If anything goes wrong it
+   falls back to sending the whole clip (/api/hear). */
+const live = (() => {
+  let on = false, ok = false, chain = Promise.resolve(), batch = [], ring = [], timer = 0;
+  const post = b => (chain = chain.then(() => fetch('/api/hear-live', { method: 'POST', body: JSON.stringify(b) })
+    .then(r => r.json()).catch(() => ({ error: 'net' }))));
+  const b64 = frames => {
+    const n = frames.reduce((a, f) => a + f.length, 0), all = new Float32Array(n);
+    let o = 0; for (const f of frames) { all.set(f, o); o += f.length; }
+    const u8 = new Uint8Array(all.buffer); let s = '';
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  const flush = () => {
+    if (!on || !batch.length) return;
+    const pcm = b64(batch); batch = [];
+    post({ pcm }).then(r => { if (r.error) ok = false; else if (on && r.partial) you(r.partial); });
+  };
+  return {
+    frame(f) { if (on) batch.push(f.slice()); else { ring.push(f.slice()); if (ring.length > 10) ring.shift(); } },
+    start() {
+      if (paused || muted) return;
+      on = true; ok = true; batch = ring.splice(0); ring = [];
+      post({ start: true }).then(r => { if (r.error) ok = false; });
+      clearInterval(timer); timer = setInterval(flush, 200);
+    },
+    cancel() { if (!on) return; on = false; clearInterval(timer); batch = []; post({ cancel: true }); },
+    async end(audio) {
+      if (!on) return heard(wav(audio));
+      flush(); on = false; clearInterval(timer);
+      transcribing++;
+      let r; try { r = await post({ end: true }); } finally { transcribing--; }
+      if (!ok || !r || r.error) { console.warn('[lenny] live ears failed, sending the clip', r); return heard(wav(audio)); }
+      lastHeard = Date.now();
+      return heardText(r.text || '');
+    },
+  };
+})();
+// one finished sentence → /api/hear → text. Empty or non-word results (a cough, a clatter) never reach the brain.
+let earsErrAt = 0;
+async function heard(blob) {
+  if (paused || muted) return;
+  let text = '', err = '';
+  lastHeard = Date.now(); transcribing++;
+  try { const r = await fetch('/api/hear', { method: 'POST', body: blob }).then(r => r.json()); text = r.text || ''; err = r.error || ''; }
+  catch (e) { err = 'Lenny’s server didn’t answer.'; }
+  finally { transcribing--; lastHeard = Date.now(); }
+  // he couldn't hear it: say why on screen (at most once a minute), never fail silently
+  if (err && Date.now() - earsErrAt > 60000) { earsErrAt = Date.now(); console.warn('[lenny] ears', err); sub(err, { hint: true, hold: 10000 }); }
+  return heardText(text);
+}
+async function heardText(text) {
+  if (paused || muted) return;   // muted: nothing you say reaches him, even a sentence that was mid-flight
+  if (dropped.length) roomMode = false;   // you just handed him something: what you say next is for him
+  text = (text || '').trim();
+  if (!text || !/[a-z]/i.test(text)) return dip(false);
+  if ((speaking || Date.now() - lastSpokeEnd < 2500) && isEcho(text)) { console.log('[lenny] ignored his own voice:', text); return dip(false); }
+  // room mode: after he's let three lines pass, people are talking to each other. Only his name gets through
+  // (nothing goes to the brain meanwhile). He stays in the conversation again once he's called.
+  // "not talking to you": he stops answering until you say his name (room mode). Free; nothing goes to Claude.
+  if (document.body.classList.contains('busy') && STOP_SAID.test(text.trim())) { you(text); stopWork(); return; }
+  if (ASIDE.test(text)) { you(text); roomMode = true; jot('lenny', 'Okay.'); speak('Okay.'); return; }   // just "Okay.", then quiet until his name
+  if (roomMode) { if (!WAKE.test(text)) { you(text); dip(false); return; } roomMode = false; skips = 0; }
+  if (!held && ACK.test(text)) { you(text); dip(false); return; }   // "OK", "yeah", "thanks": nothing to answer
+  wake(); you(text); hush();
+  // don't cut him off: a half sentence ("make an outline for", "um", "...") waits for the rest.
+  // Anything he says next is joined on; it goes once he's been quiet HOLD_MS (or he finishes the thought).
+  held = held ? held + ' ' + text : text;
+  clearTimeout(heldT);
+  // even a finished sentence waits a beat (people pause mid-thought); a half one waits longer
+  const wait = unfinished(held) ? HOLD_MS : SETTLE_MS;
+  const tick = () => { heldT = setTimeout(() => (hearing || transcribing) ? tick() : sendHeld(), wait); };
+  tick();
+}
+let held = '', heldT = 0;
+const HOLD_MS = 2200;
+const SETTLE_MS = 1300;
+const ACK = /^(ok(ay)?|k|yeah|yep|yup|cool|got it|sure|right|alright|all right|mm+|uh huh|nice|great|perfect|thanks|thank you|okay cool|ok cool)[.!]*$/i;
+const unfinished = t => /(\.\.\.|…|,|-|—)\s*$/.test(t) ||   // Mac dictation drops the final period, so a missing one means nothing
+  /\b(and|or|but|so|for|to|the|a|an|of|with|about|like|because|that|um|uh|uhm|er|if|then|my|your|is|are|can|could|would)[.!?]?\s*$/i.test(t);
+function sendHeld() { const t = held; held = ''; clearTimeout(heldT); if (t) ask(t); }
+// the Mac app moves the window when you press and drag anywhere; tell it where our own controls are (and when the
+// menu is open) so presses there reach the page instead of moving the window
+function tellApp() {
+  const h = window.webkit?.messageHandlers?.lenny; if (!h) return;
+  // the bottom strip holds the name, Mute · Hide, the Claude mark and Stop (they appear on hover, so the strip is
+  // reserved whole); plus whatever else is clickable right now
+  const rects = [[0, innerHeight - 34, innerWidth, 34], ...[...document.querySelectorAll('.who, .bl, .br, .work, body.typing .type')].map(el => {
+    const r = el.getBoundingClientRect(); return [r.left - 4, r.top - 4, r.width + 8, r.height + 8];
+  }).filter(r => r[2] > 8 && r[3] > 8)];
+  h.postMessage({ menu: document.body.classList.contains('menu'), rects });
+}
+new MutationObserver(tellApp).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+addEventListener('resize', tellApp); setInterval(tellApp, 1000);
+// typing to him: any letter opens the field (or Return), Enter sends it straight to him, Esc / empty blur closes
+{
+  const box = $('type');
+  const open = () => { document.body.classList.add('typing'); box.focus(); };
+  const close = () => { box.value = ''; document.body.classList.remove('typing'); box.blur(); };
+  addEventListener('keydown', e => {
+    if (document.body.classList.contains('typing') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.body.classList.contains('menu')) return;
+    if (e.key === 'Enter' || (e.key.length === 1 && /\S/.test(e.key) && !/^[mM]$/.test(e.key))) { e.preventDefault(); open(); if (e.key.length === 1) box.value = e.key; }
+  }, true);
+  box.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    if (e.key === 'Enter') {
+      e.preventDefault(); const t = box.value.trim(); close(); if (!t) return;
+      if (paused) return;
+      wake(); you(t); hush(); roomMode = false; held = ''; clearTimeout(heldT); ask(t);   // typed = meant for him: no hold, no room mode
+    }
+  });
+  box.addEventListener('blur', () => { if (!box.value.trim()) close(); });
+}
+// the hover UI goes away when the pointer is still or gone, and comes back the moment it moves
+{
+  let stillT = 0;
+  const still = () => document.body.classList.add('still');
+  const moved = () => { document.body.classList.remove('still'); clearTimeout(stillT); stillT = setTimeout(still, 2500); };
+  addEventListener('mousemove', moved, { passive: true });
+  document.documentElement.addEventListener('mouseleave', still);
+  addEventListener('blur', still);
+  moved();
+}
+window.__lenny = { heard, heardText, ask, speak, hush, jot, busyNow, setMuted: on => setMuted(on), get ears() { return ears; }, get mic() { return micRaw; }, get muted() { return muted; } };   // for testing from the console
+// the mic. Echo cancellation keeps him from hearing himself. `boost` turns your
+// voice up before the detector hears it, so you don't have to raise your voice
+let micRaw, micCtx;                                   // kept so Pause can switch the mic fully off
+async function micStream() {
+  const raw = micRaw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: false } });
+  if (!(prefs.boost > 1)) return raw;
+  const ctx = micCtx = new AudioContext(), src = ctx.createMediaStreamSource(raw), g = ctx.createGain(), out = ctx.createMediaStreamDestination();
+  g.gain.value = prefs.boost; src.connect(g).connect(out);
+  return out.stream;
+}
+/* the voice detector loads in the background, never blocking the room. Vendored in assets/vendor (see NOTICE.md) */
+const script = src => new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.head.append(t); });
+const earsLib = script('/assets/vendor/onnxruntime-web/ort.wasm.min.js')
+  .then(() => script('/assets/vendor/vad-web/bundle.min.js'));
+let earsLibFailed = false;
+earsLib.catch(() => { earsLibFailed = true; });
+// EARS: Silero voice detector, running on this computer.
+//   sens        = how sure it must be that it's a voice (Keen .35 / Normal .5 / Strict .8)
+//   redemptionMs = how long a pause ends your sentence (700ms, so "hey... Lenny" stays one sentence)
+//   minSpeechMs  = ignore blips shorter than a quarter second
+//   onSpeechRealStart: you started talking while he was → he fades out
+//   onSpeechEnd: you finished a sentence → its text goes to him
+// mic fully off: detector gone, mic released (Chrome's red mic dot disappears)
+let earsGen = 0;   // bumped on every close: a mic still opening when you mute is shut the moment it arrives
+function closeEars() {
+  earsGen++; live.cancel();
+  ears?.destroy(); ears = null;
+  micRaw?.getTracks().forEach(t => t.stop()); micRaw = null;
+  micCtx?.close().catch(() => {}); micCtx = null;
+}
+async function openEars() {
+  const my = ++earsGen;
+  await earsLib;
+  if (my !== earsGen || muted || paused) return;
+  const e = await vad.MicVAD.new({
+    model: 'v5',
+    baseAssetPath: '/assets/vendor/vad-web/',
+    onnxWASMBasePath: '/assets/vendor/onnxruntime-web/',
+    getStream: micStream,
+    positiveSpeechThreshold: prefs.sens, negativeSpeechThreshold: prefs.sens - .15,
+    redemptionMs: 700, minSpeechMs: 250, preSpeechPadMs: 300,   // 700ms: 550 split real sentences at a mid-sentence pause
+    onSpeechRealStart: () => { if (speaking) dip(true); },
+    onSpeechStart: () => { hearing = true; lastHeard = Date.now(); live.start(); },
+    onVADMisfire: () => { hearing = false; live.cancel(); dip(false); },
+    onFrameProcessed: (probs, frame) => live.frame(frame),
+    onSpeechEnd: audio => { hearing = false; lastHeard = Date.now(); live.end(audio); },
+  });
+  if (my !== earsGen || muted || paused) { e.destroy(); micRaw?.getTracks().forEach(t => t.stop()); micRaw = null; return; }
+  ears = e; ears.start();
+}
+
+/* ---------------- coming in ----------------
+   Browsers won't play sound or open the mic until you click, hence "Click to begin". */
+async function enter(auto = false) {
+  if (entered) return;
+  entered = true; nod();
+  graph(); ac.resume();
+  if (!auto) play(ti);   // a click starts the music too; the Mac app opens quietly (Tune › Music › Play starts it)
+  try { await openEars(); }
+  catch (e) {
+    console.warn(e);
+    if (earsLibFailed) return sub('His ears didn’t load. Quit and reopen him.', { hint: true });
+    sub(window.webkit?.messageHandlers?.lenny
+      ? 'He can’t hear you. Allow Lenny in System Settings › Privacy & Security › Microphone, then reopen him.'
+      : 'The microphone is blocked. Allow it in the address bar, then reload.', { hint: true });
+    return;
+  }
+  sub(`Just talk. ${$('entryName').textContent || 'He'}’s listening.`, { hint: true, hold: 6000 });
+  voiceTip();
+}
+// a plain Mac voice sounds robotic: say once (first three launches) where the free better ones are
+async function voiceTip() {
+  const n = +(localStorage.getItem('lennyVoiceTip') || 0);
+  if (n >= 3) return;
+  const v = await fetch('/api/voice').then(r => r.json()).catch(() => null);
+  if (!v || v.kind !== 'basic') return;
+  localStorage.setItem('lennyVoiceTip', n + 1);
+  setTimeout(() => { if (!speaking) sub('For a warmer voice, download one free: System Settings › Accessibility › Read & Speak › Manage Voices.', { hint: true, hold: 12000 }); }, 7000);
+}
+$('begin').onclick = e => { e.stopPropagation(); enter(); };
+// in the Mac app there's nothing to click: the app already allows his voice and the mic, so he starts
+// on his own (also when he's hidden as the badge). In a browser, "Click to begin" stays.
+if (window.webkit?.messageHandlers?.lenny) setTimeout(() => { if (!entered) enter(true); }, 600);
+$('room').addEventListener('click', e => {
+  if (Date.now() - (window.__dragged || 0) < 400) return;   // that was the window being moved, not a click
+  if (Date.now() - (window.__synth || 0) < 1500) return;   // the app's own start-up click (starts her face in Low Power Mode)
+  if (!entered) return enter();
+  document.body.classList.toggle('menu');   // click the picture: the menu (click again to put it away)
+});
+// Esc: close the second window, then the menu. Handled here (preventDefault) so macOS doesn't play its "can't do that" sound
+window.__esc = () => {
+  if (document.body.classList.contains('split')) closeLook();
+  else if (!wlog.hidden) closeLog();
+  else if (sideOpen) closePanel();
+  else document.body.classList.remove('menu');
+};
+addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); window.__esc(); } });
+// for screenshots: #menu, #new (opens New), or classes like #muted,busy,named
+for (const k of location.hash.slice(1).split(',')) if (['menu', 'muted', 'paused', 'busy', 'named'].includes(k)) document.body.classList.add(k);
+if (location.hash === '#new') setTimeout(() => openPanel('new'), 800);
+
+/* ---------------- status ---------------- */
+setInterval(() => $('begin').classList.toggle('gone', entered || !!window.webkit?.messageHandlers?.lenny), 250);
+// bottom left, when the mic is off or he's paused: one word, and the way back on the right ("Unmute" / "Resume")
+function paintState() {
+  const b = document.body.classList;
+  $('stateWord').textContent = b.contains('paused') ? 'Paused' : b.contains('muted') ? 'Mic off' : '';
+}
+
+/* ---------------- mute: his ears off (nothing heard, nothing sent); his voice keeps going ---------------- */
+let muted = false;
+function setMuted(on) {
+  if (!entered || paused) return;
+  muted = on;
+  document.body.classList.toggle('muted', on); paintState();
+  $('muteBtn').textContent = on ? 'Unmute' : 'Mute mic';
+  $('muteBtn').setAttribute('aria-pressed', on); $('muteBtn').setAttribute('aria-label', on ? 'Unmute microphone' : 'Mute microphone');
+  if (on) closeEars(); else openEars().catch(e => console.warn(e));
+}
+/* ---------- hide: in the app the window shrinks to a badge; in a browser only the picture stays ---------- */
+function setHidden(on) {
+  document.body.classList.toggle('no-ui', on);
+  $('hideBtn').textContent = on ? 'Show' : 'Hide';
+  $('hideBtn').setAttribute('aria-pressed', on);
+  try { localStorage.setItem('uiHidden', on ? '1' : '0'); } catch {}
+}
+if (!APP) setHidden(localStorage.getItem('uiHidden') === '1');
+$('hideBtn').onclick = () => {
+  if (APP) { closePanel(); APP.postMessage({ mini: true }); }   // the Mac app: the whole window becomes a small badge
+  else setHidden(!document.body.classList.contains('no-ui'));
+};
+// the app calls this when it shrinks to the badge / comes back
+window.__mini = on => { document.body.classList.toggle('mini', on); document.documentElement.classList.toggle('mini', on); document.body.classList.remove('menu'); };
+$('muteBtn').onclick = () => setMuted(!muted);
+addEventListener('keydown', e => { if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) setMuted(!muted); });
+/* ---------------- pause: nothing listens, nothing is sent ---------------- */
+if ($('pauseBtn')) $('pauseBtn').onclick = () => {   // Pause was removed from the menu (Mute mic covers it)
+  paused = !paused;
+  $('pauseBtn').setAttribute('aria-pressed', paused); $('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+  if (paused && muted) { muted = false; document.body.classList.remove('muted'); $('muteBtn').textContent = 'Mute'; $('muteBtn').setAttribute('aria-pressed', false); }
+  document.body.classList.toggle('paused', paused); paintState();
+  if (paused) { document.body.classList.remove('menu'); hush(); closeEars(); player.pause(); }
+  else { openEars().catch(e => console.warn(e)); if (wantMusic) play(ti); }
+};
+$('resumeBtn').onclick = () => { if (paused) $('pauseBtn').click(); };
+
+/* ---------------- volumes: a row of 7 dots each. Click a dot, or drag along the row ---------------- */
+function dots(rowId, get, set) {
+  const row = $(rowId), d = row.querySelector('.dots'), N = 7;
+  d.innerHTML = '<b></b>'.repeat(N);
+  const draw = grab => {
+    const n = Math.round(get() * N);
+    [...d.children].forEach((b, i) => { b.classList.toggle('on', i < n); b.classList.toggle('grab', i === grab); });
+    d.setAttribute('aria-valuenow', Math.round(get() * 100));
+  };
+  // which level the pointer is at: left of the first dot = 0, otherwise the nearest dot
+  const at = x => {
+    const bs = [...d.children];
+    if (x < bs[0].getBoundingClientRect().left - 2) return 0;
+    let best = 0, bd = 1e9;
+    bs.forEach((b, i) => { const r = b.getBoundingClientRect(), dd = Math.abs(r.left + r.width / 2 - x); if (dd < bd) { bd = dd; best = i; } });
+    return best + 1;
+  };
+  d.addEventListener('pointerdown', e => {
+    e.preventDefault(); d.setPointerCapture(e.pointerId);
+    row.classList.add('active'); document.body.classList.add('voldrag');
+    let n = at(e.clientX);
+    if (n === Math.round(get() * N) && n > 0) n--;              // tapping the top lit dot turns it off
+    set(n / N); draw(n - 1);
+    d.onpointermove = ev => { const m = at(ev.clientX); set(m / N); draw(m - 1); };
+    d.onpointerup = d.onpointercancel = () => { d.onpointermove = null; row.classList.remove('active'); document.body.classList.remove('voldrag'); draw(); };
+  });
+  d.addEventListener('keydown', e => {
+    const k = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]; if (!k) return;
+    e.preventDefault(); set(Math.max(0, Math.min(N, Math.round(get() * N) + k)) / N); draw();
+  });
+  draw(); return draw;
+}
+dots('volVoice', () => prefs.voice, v => { prefs.voice = v; save(); if (speaking) ramp(lennyGain, v, .15); });
+const drawMusic = dots('volMusic', () => prefs.vol, v => setVol(v, .15));
+function setVol(v, secs = .6) {
+  prefs.vol = Math.max(0, Math.min(1, +v || 0)); save(); drawMusic?.();
+  if (musicGain && !player.paused) ramp(musicGain, musicLevel(), secs);
+}
+/* his pace and the music's volume by voice: the brain writes control.json ({t, speed | speedScale | vol | volScale});
+   each new one (a new t) is applied once */
+async function pollCtl() {
+  try {
+    const c = await (await fetch('/control.json', { cache: 'no-store' })).json();
+    if (!c.t || c.t <= (prefs.ctl || 0)) return;
+    prefs.ctl = c.t;
+    if (c.vol != null) setVol(c.vol); else if (c.volScale) setVol(prefs.vol * c.volScale);
+    if (MUSIC && c.music === 'play') { wantMusic = true; graph(); ac.resume(); if (player.paused) play(ti); }
+    if (MUSIC && c.music === 'next') { wantMusic = true; graph(); ac.resume(); play(ti + 1); }
+    if (c.music === 'stop') stopMusic();
+    if (c.speed || c.speedScale) {   // his pace, applied from his next sentence (range .7 to 1.2)
+      const sp = Math.max(.7, Math.min(1.2, c.speed || vs().speed * c.speedScale));
+      prefs.tts[prefs.who] = Object.assign(vs(), { speed: +sp.toFixed(2) });
+    }
+    save();
+  } catch {}
+}
+setInterval(pollCtl, 2000);
+
+
+}   // end: the main window
+</script>
+</body>
+</html>

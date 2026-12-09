@@ -1,0 +1,61 @@
+name: Bug report
+description: Something doesn't work the way the README says it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. For security problems, don't open an issue:
+        use [private vulnerability reporting](https://github.com/helloooproject/lenny-mac/security/advisories/new).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did or said, what Lenny did, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run ./install.sh
+        2. Say "..."
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Lenny version
+      description: The contents of the VERSION file, or the commit (`git rev-parse --short HEAD`).
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "26.1"
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      description: Output of `python3 --version`.
+  - type: dropdown
+    id: voice
+    attributes:
+      label: Voice
+      options:
+        - Mac voice (free)
+        - ElevenLabs (paid)
+        - Not sure
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        The last lines of `server.log` and `brain.err.log` from the Lenny folder.
+        Read them first and remove anything private: they can contain what you said to him.
+      render: text

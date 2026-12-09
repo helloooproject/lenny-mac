@@ -1,0 +1,53 @@
+# macOS and editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# Python and tooling
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.coverage
+.coverage.*
+htmlcov/
+.ruff_cache/
+
+# Build output
+build/
+dist/
+Lenny.app/
+Lenny.zip
+tools/hear-local/hear-local
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.p8
+*.pem
+
+# Runtime state (private: transcripts, logs, settings)
+*.log
+sessions/
+worklog/
+cache/
+native-voice.txt
+control.json
+crew.json
+notes.md
+LENNY_CONTEXT.md
+.claude-brain*.json
+.claude-brain.tmp
+
+# Local Netlify folder
+.netlify
+
+# Your own songs: never committed (only the README that says where they go)
+music/*
+!music/README.md
+
+# files dropped on his window
+inbox/

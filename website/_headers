@@ -1,0 +1,11 @@
+# Media rarely changes: let browsers keep it for a day instead of re-downloading every play.
+/assets/*.mp4
+  Cache-Control: public, max-age=86400
+/assets/*.jpg
+  Cache-Control: public, max-age=86400
+/assets/*.png
+  Cache-Control: public, max-age=86400
+/assets/l12a/*
+  Cache-Control: public, max-age=86400
+/assets/fonts/*
+  Cache-Control: public, max-age=604800

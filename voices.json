@@ -1,0 +1,30 @@
+{
+  "fred": {
+    "voice_id": "SoXAzwHwQgyPz62iKUax",
+    "name": "Fred"
+  },
+  "russell": {
+    "voice_id": "pjaLAvgVlOPFqXDLNM3V",
+    "name": "Russell"
+  },
+  "evan": {
+    "voice_id": "TWutjvRaJqAX89preB4e",
+    "name": "Evan"
+  },
+  "michael": {
+    "voice_id": "ashjVK50jp28G73AUTnb",
+    "name": "Michael"
+  },
+  "clara": {
+    "voice_id": "Qggl4b0xRMiqOwhPtVWT",
+    "name": "Clara"
+  },
+  "autumn": {
+    "voice_id": "KoVIHoyLDrQyd4pGalbs",
+    "name": "Autumn"
+  },
+  "alba": {
+    "voice_id": "eh9GHWIaYsZB3Alk8wrY",
+    "name": "Alba"
+  }
+}
