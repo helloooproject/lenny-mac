@@ -173,7 +173,10 @@ class Brain(LennyTestCase):
 
     def test_steps_read_like_a_person_wrote_them(self):
         st = self.server.step_text
-        self.assertEqual(st("mcp__claude-in-chrome__navigate", {"url": "https://www.example.com/apps/"}), "Chrome: open example.com/apps")
+        self.assertEqual(
+            st("mcp__claude-in-chrome__navigate", {"url": "https://www.example.com/apps/"}),
+            "Chrome: open example.com/apps",
+        )
         self.assertEqual(st("Bash", {"command": "git status"}), "Bash: git status")
         self.assertEqual(st("Read", {"file_path": "/a/b/README.md"}), "Read: README.md")
         self.assertEqual(st("WebSearch", {"query": "weather"}), "Web search: weather")

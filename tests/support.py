@@ -161,7 +161,9 @@ class _Env:
         _script(self.root / "tools" / "hear-local" / "hear-local", STUB_HEAR_LOCAL)
 
         self.port = _free_port()
-        os.environ.update(HOME=str(self.home), PORT=str(self.port), PATH=f"{self.bin}{os.pathsep}/usr/bin:/bin", LENNY_NO_WARM="1")
+        os.environ.update(
+            HOME=str(self.home), PORT=str(self.port), PATH=f"{self.bin}{os.pathsep}/usr/bin:/bin", LENNY_NO_WARM="1"
+        )
         os.environ.pop("ELEVENLABS_API_KEY", None)
         spec = importlib.util.spec_from_file_location("lenny_server", self.root / "server.py")
         self.server = importlib.util.module_from_spec(spec)

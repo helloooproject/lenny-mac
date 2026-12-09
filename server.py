@@ -235,7 +235,9 @@ def _session_context(f):
                 u = (json.loads(ln).get("message") or {}).get("usage") or {}
             except ValueError:
                 continue
-            return sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+            return sum(
+                int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+            )
     except OSError:
         pass
     return 0
@@ -268,10 +270,33 @@ CREW_MAX = 3
 # "mac": Mac voices to try, in order (the first one installed wins); "eleven": its voices.json voice with a key.
 # Premium Mac voices come first (the most human; download in System Settings), then the character's own fallbacks.
 # Lenny is Jamie (Premium) when it's on this Mac; Leela is Serena (Premium)
-MAC_MALE = ["Jamie (Premium)", "Evan (Premium)", "Nathan (Premium)", "Tom (Premium)", "Lee (Premium)",
-            "Jamie (Enhanced)", "Evan (Enhanced)", "Nathan (Enhanced)", "Tom (Enhanced)", "Aaron (Enhanced)"]
+MAC_MALE = [
+    "Jamie (Premium)",
+    "Evan (Premium)",
+    "Nathan (Premium)",
+    "Tom (Premium)",
+    "Lee (Premium)",
+    "Jamie (Enhanced)",
+    "Evan (Enhanced)",
+    "Nathan (Enhanced)",
+    "Tom (Enhanced)",
+    "Aaron (Enhanced)",
+]
 # Leela is British/Scottish: those voices first (Premium, then Enhanced), then the American Premium ones
-MAC_FEMALE = ["Serena (Premium)", "Kate (Premium)", "Stephanie (Premium)", "Fiona (Enhanced)", "Serena (Enhanced)", "Kate (Enhanced)", "Stephanie (Enhanced)", "Martha (Enhanced)", "Ava (Premium)", "Zoe (Premium)", "Matilda (Premium)", "Noelle (Premium)"]
+MAC_FEMALE = [
+    "Serena (Premium)",
+    "Kate (Premium)",
+    "Stephanie (Premium)",
+    "Fiona (Enhanced)",
+    "Serena (Enhanced)",
+    "Kate (Enhanced)",
+    "Stephanie (Enhanced)",
+    "Martha (Enhanced)",
+    "Ava (Premium)",
+    "Zoe (Premium)",
+    "Matilda (Premium)",
+    "Noelle (Premium)",
+]
 CHARACTERS = {
     "lenny": {"name": "Lenny", "face": "lenny", "mac": MAC_MALE + ["Grandpa (English (US))"], "eleven": "fred"},
     "leela": {
@@ -705,7 +730,9 @@ def brain_proc():
 
 BRAIN_EFFORT = os.environ.get("LENNY_BRAIN_EFFORT", "medium")
 BRAIN_DOWN = "Sorry, I can't reach my brain right now. Restart me, and if it keeps happening, check brain.err.log."
-NO_REPLY = "That didn't go through. Say it again?"  # a turn that ended with no answer and no job: never leave them waiting
+NO_REPLY = (
+    "That didn't go through. Say it again?"  # a turn that ended with no answer and no job: never leave them waiting
+)
 WARM = (
     "[Warm-up, nobody is listening yet, nobody is waiting.] Get ready for this thread: if it's a project and you "
     "haven't skimmed its notes in this session, do that quick read now. Start nothing else. Reply with exactly: (silence)"
@@ -740,7 +767,9 @@ def _claude_brain(text, on_work=None, warm=False):
     # one turn at a time, but never wait forever on the one before
     if not _brain_lock.acquire(timeout=BRAIN_MAX_S + 30):
         with _append(ROOT / "hands.log") as f:
-            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t0s\tbrain:BUSY\t{text[:200]}\t->\t(the turn before never ended)\n")
+            f.write(
+                f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t0s\tbrain:BUSY\t{text[:200]}\t->\t(the turn before never ended)\n"
+            )
         return "" if warm else NO_REPLY
     try:
         t0, reply, worked, got, jobbed, why = time.time(), "", False, False, False, ""
@@ -782,7 +811,12 @@ def _claude_brain(text, on_work=None, warm=False):
                 if typ == "stream_event":  # partial: a tool call starting
                     e = ev.get("event") or {}
                     block = e.get("content_block") or {}
-                    if e.get("type") == "content_block_start" and block.get("type") == "tool_use" and not worked and on_work:
+                    if (
+                        e.get("type") == "content_block_start"
+                        and block.get("type") == "tool_use"
+                        and not worked
+                        and on_work
+                    ):
                         worked = True
                         on_work()
                     continue
@@ -804,7 +838,9 @@ def _claude_brain(text, on_work=None, warm=False):
             if got:
                 break
             _brain["proc"] = None
-            if _brain.pop("stopped", False):  # the stop button killed it: no retry, or the whole request would run again
+            if _brain.pop(
+                "stopped", False
+            ):  # the stop button killed it: no retry, or the whole request would run again
                 reply, why = "", "stopped"
                 break
             try:
@@ -1614,7 +1650,9 @@ def music_files():
     """The songs in music/, by name. No folder, or nothing in it, is an empty list."""
     try:
         return sorted(
-            f.name for f in MUSIC_DIR.iterdir() if f.is_file() and not f.name.startswith(".") and f.suffix.lower() in MUSIC_EXTS
+            f.name
+            for f in MUSIC_DIR.iterdir()
+            if f.is_file() and not f.name.startswith(".") and f.suffix.lower() in MUSIC_EXTS
         )
     except OSError:
         return []
@@ -1802,7 +1840,9 @@ class H(SimpleHTTPRequestHandler):
             return self.send_error(404)
         rng = self.headers.get("Range", "")
         if path.startswith(("/music/", "/assets/")) and rng.startswith("bytes="):
-            return self.send_range(path, rng)  # WebKit (the Mac app) streams songs in pieces; a plain 200 makes it stall
+            return self.send_range(
+                path, rng
+            )  # WebKit (the Mac app) streams songs in pieces; a plain 200 makes it stall
         return super().do_GET()  # anything else: plain files (index.html, assets/, music/)
 
     @staticmethod
@@ -1951,7 +1991,9 @@ class H(SimpleHTTPRequestHandler):
                     "busy": bool(tn and not tn.get("warm")),
                     "secs": int(now - tn["since"]) if tn else 0,
                     "name": _brain.get("name", ""),
-                    "steps": list(_brain.get("steps") or [])[-15:] if (tn or now - _brain.get("ended", 0) < 120) else [],
+                    "steps": list(_brain.get("steps") or [])[-15:]
+                    if (tn or now - _brain.get("ended", 0) < 120)
+                    else [],
                 }
                 return self.send_json({"jobs": jl, "brain": brain})
             if self.path == "/api/quit":  # the app is closing: stop all Claude work and the server
