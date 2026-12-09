@@ -1143,7 +1143,7 @@ function jot(who, text) {
 /* ---------------- his brain: Claude Code on this Mac ---------------- */
 // the moment Claude starts real work (a tool), he acknowledges like a person would, then answers when it's done.
 // A few short lines, cached by the server after their first use, so they play instantly.
-const MOMENT = ['Okay, one moment.', 'One sec.', 'Let me see.', 'Hang on.'];
+const MOMENT = ['One moment.', 'One sec.', 'Let me see.', 'Hang on.'];
 // a person makes a little sound when a question takes a beat: if his answer isn't back in FILL_MS, he says one.
 // Fast answers (most are ~1s) never get one, so it doesn't turn into a tic.
 const FILL = ['One sec.', 'Let me see.'], FILL_MS = 3000;
