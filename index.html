@@ -1567,7 +1567,13 @@ const live = (() => {
   const flush = () => {
     if (!on || !batch.length) return;
     const pcm = b64(batch); batch = [];
-    post({ pcm }).then(r => { if (r.error) ok = false; else if (on && r.partial) you(r.partial); });
+    post({ pcm }).then(r => {
+      if (r.error) { ok = false; return; }
+      if (!on || !r.partial) return;
+      you(r.partial);
+      // talking over him: two real words that aren't his own voice coming back stop him now, not at the end of your sentence
+      if (speaking && words(r.partial).length >= 2 && !isEcho(r.partial)) hush();
+    });
   };
   return {
     frame(f) { if (on) batch.push(f.slice()); else { ring.push(f.slice()); if (ring.length > 10) ring.shift(); } },
