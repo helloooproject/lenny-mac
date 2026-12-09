@@ -111,6 +111,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             window.setFrame(NSRect(x: window.frame.maxX - 356, y: window.frame.maxY - 200, width: 356, height: 200), display: true)
         }
         window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(web)
         NSApp.activate(ignoringOtherApps: true)
 
         startServerIfNeeded { self.web.load(URLRequest(url: url)) }
@@ -240,6 +241,8 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         web.wantsLayer = true
         web.layer?.cornerRadius = on ? 28 : 0
         web.layer?.masksToBounds = on
+        // changing the style mask drops the keyboard focus; hand it back to the page so typing to him keeps working
+        window.makeFirstResponder(web)
     }
 
     // Low Power Mode: WebKit won't start a video until you click, so her face sat frozen. Once the page loads,
