@@ -312,9 +312,9 @@
   html.mini,body.mini{background:transparent!important}
   body.mini .room{border-radius:28px;overflow:hidden;inset:0;border:0;box-shadow:none!important;outline:0}
   body.mini .room > *:not(#holo):not(video):not(#miniMute){visibility:hidden}
-  /* the badge's own mute button: bottom centre, quiet until you need it (the app passes clicks here through to the page) */
+  /* the badge's own mute button: bottom right, quiet until you need it (the app passes clicks here through to the page) */
   #miniMute{display:none}
-  body.mini #miniMute{display:flex;align-items:center;justify-content:center;position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:5;
+  body.mini #miniMute{display:flex;align-items:center;justify-content:center;position:absolute;right:12px;bottom:12px;z-index:5;
     width:30px;height:30px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#efe6d2;opacity:.6;cursor:pointer;visibility:visible}
   body.mini #miniMute:hover,body.mini.muted #miniMute{opacity:1}
   #miniMute .sl{display:none}
@@ -677,7 +677,7 @@ const Side = (() => {
         'Up to three at once: + New in the menu. Click a face to switch.',
         'A connector’s login broke? He opens Terminal for you: type /mcp, pick it, then Reconnect.'),
       sec('His window',
-        'Mute mic (or M): he can’t hear you, and he goes grey so you can see it. Hide: he shrinks to the corner, with a mute button at the bottom.',
+        'Mute mic (or M): he can’t hear you, and he goes grey so you can see it. Hide: he shrinks to the corner, with a mute button at the bottom right.',
         'He stays on top of other windows. Turn that off in Tune, or with ⌘T.',
         'Tune: how fast he talks, how keen his hearing is, mic boost, keep on top.',
         'Mission: his character. Edit it to change how he talks.',

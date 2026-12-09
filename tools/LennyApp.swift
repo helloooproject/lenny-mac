@@ -59,8 +59,8 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                 let w = me.window.contentView?.bounds.width ?? 0, l = e.locationInWindow
                 let edge = l.x < 10 || l.x > w - 10 || l.y < 10 || l.y > h - 4   // window edges stay for resizing
                 if !me.mini && edge { me.downAt = nil; return e }
-                // the badge's mute button (bottom centre, 30px) is the page's: let that click through untouched
-                me.badgeBtn = me.mini && abs(pt.x - w / 2) < 20 && pt.y > h - 44
+                // the badge's mute button (bottom right, 30px) is the page's: let that click through untouched
+                me.badgeBtn = me.mini && pt.x > w - 46 && pt.y > h - 46
                 if me.badgeBtn { me.downAt = nil; return e }
                 let free = me.mini || !(me.menuOpen || me.noDrag.contains(where: { $0.contains(pt) }))
                 me.downAt = free ? NSEvent.mouseLocation : nil
