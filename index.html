@@ -669,7 +669,7 @@ const Side = (() => {
         'Up to three at once: + New in the menu. Click a face to switch.',
         'A connector’s login broke? He opens Terminal for you: type /mcp, pick it, then Reconnect.'),
       sec('His window',
-        'Mute mic (or M): he can’t hear you, and he goes grey so you can see it. Hide: he shrinks to the corner.',
+        'Mute mic (or M): he can’t hear you, and he goes grey so you can see it. Hide: he shrinks to the corner; right-click him there to mute, or press ⌘⇧M anytime.',
         'He stays on top of other windows. Turn that off in Tune, or with ⌘T.',
         'Tune: how fast he talks, how keen his hearing is, mic boost, keep on top.',
         'Mission: his character. Edit it to change how he talks.',
@@ -1817,6 +1817,8 @@ $('hideBtn').onclick = () => {
 // the app calls this when it shrinks to the badge / comes back
 window.__mini = on => { document.body.classList.toggle('mini', on); document.documentElement.classList.toggle('mini', on); document.body.classList.remove('menu'); };
 $('muteBtn').onclick = () => setMuted(!muted);
+// the app's Mute Mic menu item and the badge's right-click menu (the badge can't take keys, so M doesn't reach it)
+window.__mute = () => setMuted(!muted); window.__isMuted = () => muted;
 addEventListener('keydown', e => { if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) setMuted(!muted); });
 /* ---------------- pause: nothing listens, nothing is sent ---------------- */
 if ($('pauseBtn')) $('pauseBtn').onclick = () => {   // Pause was removed from the menu (Mute mic covers it)

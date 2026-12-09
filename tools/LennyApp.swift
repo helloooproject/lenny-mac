@@ -86,6 +86,19 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                 return e
             }
         }
+        // the badge can't take keys and a click brings him back, so right-click it for Mute and Show
+        NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] e in
+            guard let me = self, me.mini, e.window === me.window else { return e }
+            me.web.evaluateJavaScript("window.__isMuted && window.__isMuted()") { r, _ in
+                let m = NSMenu()
+                let mute = NSMenuItem(title: (r as? Bool) == true ? "Unmute Mic" : "Mute Mic", action: #selector(me.toggleMute(_:)), keyEquivalent: "")
+                mute.target = me; m.addItem(mute)
+                let show = NSMenuItem(title: "Show Lenny", action: #selector(me.showFull(_:)), keyEquivalent: "")
+                show.target = me; m.addItem(show)
+                m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            }
+            return nil
+        }
         // Esc goes to the page (close the form / menu) and is swallowed, so macOS never beeps at it
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard e.keyCode == 53, let me = self else { return e }
@@ -302,6 +315,11 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
 
     // --- keep on top
     @objc func toggleOnTop(_ s: NSMenuItem) { setOnTop(window.level != .floating) }
+    @objc func toggleMute(_ s: NSMenuItem) { web.evaluateJavaScript("window.__mute && window.__mute()", completionHandler: nil) }
+    @objc func showFull(_ s: NSMenuItem) {
+        fullFrame.origin = NSPoint(x: window.frame.maxX - fullFrame.width, y: window.frame.maxY - fullFrame.height)
+        setMini(false)
+    }
     func setOnTop(_ on: Bool) {
         window.level = on ? .floating : .normal
         window.collectionBehavior = on ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.fullScreenPrimary]
@@ -332,6 +350,8 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         let viewItem = NSMenuItem(); main.addItem(viewItem)
         let view = NSMenu(title: "View")
         let top = NSMenuItem(title: "Keep on Top", action: #selector(toggleOnTop(_:)), keyEquivalent: "t")
+        let muteItem = NSMenuItem(title: "Mute Mic", action: #selector(toggleMute(_:)), keyEquivalent: "M")   // ⌘⇧M, works as the badge too
+        muteItem.target = self; view.addItem(muteItem)
         top.target = self; view.addItem(top); onTopItem = top   // its check mark is set by setOnTop (the window doesn't exist yet here)
         view.addItem(withTitle: "Reload", action: #selector(WKWebView.reload(_:)), keyEquivalent: "r")
         view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
