@@ -59,6 +59,9 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                 let w = me.window.contentView?.bounds.width ?? 0, l = e.locationInWindow
                 let edge = l.x < 10 || l.x > w - 10 || l.y < 10 || l.y > h - 4   // window edges stay for resizing
                 if !me.mini && edge { me.downAt = nil; return e }
+                // the badge's mute button (bottom centre, 30px) is the page's: let that click through untouched
+                me.badgeBtn = me.mini && abs(pt.x - w / 2) < 20 && pt.y > h - 44
+                if me.badgeBtn { me.downAt = nil; return e }
                 let free = me.mini || !(me.menuOpen || me.noDrag.contains(where: { $0.contains(pt) }))
                 me.downAt = free ? NSEvent.mouseLocation : nil
                 me.winAt = me.window.frame.origin; me.dragging = false
@@ -71,7 +74,8 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                 if me.dragging { me.window.setFrameOrigin(NSPoint(x: me.winAt.x + dx, y: me.winAt.y + dy)); return nil }
                 return me.mini ? nil : e
             default:   // up
-                defer { me.downAt = nil; me.dragging = false }
+                defer { me.downAt = nil; me.dragging = false; me.badgeBtn = false }
+                if me.mini && me.badgeBtn { return e }
                 if me.mini {
                     if !me.dragging, me.downAt != nil {
                         me.fullFrame.origin = NSPoint(x: me.window.frame.maxX - me.fullFrame.width, y: me.window.frame.maxY - me.fullFrame.height)
@@ -85,19 +89,6 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                 }
                 return e
             }
-        }
-        // the badge can't take keys and a click brings him back, so right-click it for Mute and Show
-        NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] e in
-            guard let me = self, me.mini, e.window === me.window else { return e }
-            me.web.evaluateJavaScript("window.__isMuted && window.__isMuted()") { r, _ in
-                let m = NSMenu()
-                let mute = NSMenuItem(title: (r as? Bool) == true ? "Unmute Mic" : "Mute Mic", action: #selector(me.toggleMute(_:)), keyEquivalent: "")
-                mute.target = me; m.addItem(mute)
-                let show = NSMenuItem(title: "Show Lenny", action: #selector(me.showFull(_:)), keyEquivalent: "")
-                show.target = me; m.addItem(show)
-                m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-            }
-            return nil
         }
         // Esc goes to the page (close the form / menu) and is swallowed, so macOS never beeps at it
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
@@ -196,6 +187,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
 
     // --- hide: the window shrinks to a small round badge (he keeps listening). Click the badge to bring him back.
     var mini = false
+    var badgeBtn = false   // this press is on the badge's mute button
     var fullFrame = NSRect.zero
     func setMini(_ on: Bool) {
         guard on != mini else { return }
@@ -316,10 +308,6 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     // --- keep on top
     @objc func toggleOnTop(_ s: NSMenuItem) { setOnTop(window.level != .floating) }
     @objc func toggleMute(_ s: NSMenuItem) { web.evaluateJavaScript("window.__mute && window.__mute()", completionHandler: nil) }
-    @objc func showFull(_ s: NSMenuItem) {
-        fullFrame.origin = NSPoint(x: window.frame.maxX - fullFrame.width, y: window.frame.maxY - fullFrame.height)
-        setMini(false)
-    }
     func setOnTop(_ on: Bool) {
         window.level = on ? .floating : .normal
         window.collectionBehavior = on ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.fullScreenPrimary]

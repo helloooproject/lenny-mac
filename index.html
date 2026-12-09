@@ -311,7 +311,14 @@
   body.mini > *:not(.room):not(script){visibility:hidden!important}
   html.mini,body.mini{background:transparent!important}
   body.mini .room{border-radius:28px;overflow:hidden;inset:0;border:0;box-shadow:none!important;outline:0}
-  body.mini .room > *:not(#holo):not(video){visibility:hidden}
+  body.mini .room > *:not(#holo):not(video):not(#miniMute){visibility:hidden}
+  /* the badge's own mute button: bottom centre, quiet until you need it (the app passes clicks here through to the page) */
+  #miniMute{display:none}
+  body.mini #miniMute{display:flex;align-items:center;justify-content:center;position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:5;
+    width:30px;height:30px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#efe6d2;opacity:.6;cursor:pointer;visibility:visible}
+  body.mini #miniMute:hover,body.mini.muted #miniMute{opacity:1}
+  #miniMute .sl{display:none}
+  body.muted #miniMute .sl{display:inline}
 
   /* ---------- the second window: New / Edit / Tune / Mission (its own native window in the app) ---------- */
   .side{position:fixed;top:12px;right:12px;z-index:30;width:300px;height:min(400px,calc(100vh - 24px));border-radius:10px;background:#0d0d0c;
@@ -389,6 +396,7 @@
 <script>if (/[?&]panel=/.test(location.search)) document.documentElement.classList.add('sidewin')</script>
 
 <div class="room" id="room" aria-label="Lenny's room. Say Lenny, or click, to talk.">
+  <button id="miniMute" type="button" aria-pressed="false" aria-label="Mute microphone" title="Mute your mic"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="4.5" y="1" width="5" height="8" rx="2.5" fill="currentColor"/><path d="M2.5 6.5a4.5 4.5 0 0 0 9 0M7 11v2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><path class="sl" d="M2 2l10 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
   <!-- just for fun: the wizard is the background. He holds still, and only moves while Lenny talks -->
   <video id="idle" muted loop autoplay playsinline preload="auto" aria-hidden="true"></video>
   <video id="wizard" muted loop playsinline preload="auto" aria-hidden="true"></video>
@@ -669,7 +677,7 @@ const Side = (() => {
         'Up to three at once: + New in the menu. Click a face to switch.',
         'A connector’s login broke? He opens Terminal for you: type /mcp, pick it, then Reconnect.'),
       sec('His window',
-        'Mute mic (or M): he can’t hear you, and he goes grey so you can see it. Hide: he shrinks to the corner; right-click him there to mute, or press ⌘⇧M anytime.',
+        'Mute mic (or M): he can’t hear you, and he goes grey so you can see it. Hide: he shrinks to the corner, with a mute button at the bottom.',
         'He stays on top of other windows. Turn that off in Tune, or with ⌘T.',
         'Tune: how fast he talks, how keen his hearing is, mic boost, keep on top.',
         'Mission: his character. Edit it to change how he talks.',
@@ -1800,6 +1808,7 @@ function setMuted(on) {
   document.body.classList.toggle('muted', on); paintState();
   $('muteBtn').textContent = on ? 'Unmute' : 'Mute mic';
   $('muteBtn').setAttribute('aria-pressed', on); $('muteBtn').setAttribute('aria-label', on ? 'Unmute microphone' : 'Mute microphone');
+  $('miniMute').setAttribute('aria-pressed', on); $('miniMute').setAttribute('aria-label', on ? 'Unmute microphone' : 'Mute microphone'); $('miniMute').title = on ? 'Unmute your mic' : 'Mute your mic';
   if (on) closeEars(); else openEars().catch(e => console.warn(e));
 }
 /* ---------- hide: in the app the window shrinks to a badge; in a browser only the picture stays ---------- */
@@ -1817,6 +1826,7 @@ $('hideBtn').onclick = () => {
 // the app calls this when it shrinks to the badge / comes back
 window.__mini = on => { document.body.classList.toggle('mini', on); document.documentElement.classList.toggle('mini', on); document.body.classList.remove('menu'); };
 $('muteBtn').onclick = () => setMuted(!muted);
+$('miniMute').addEventListener('click', e => { e.stopPropagation(); setMuted(!muted); });
 // the app's Mute Mic menu item and the badge's right-click menu (the badge can't take keys, so M doesn't reach it)
 window.__mute = () => setMuted(!muted); window.__isMuted = () => muted;
 addEventListener('keydown', e => { if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) setMuted(!muted); });
