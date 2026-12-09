@@ -124,7 +124,7 @@ they work on. Give each project its own. Up to three can be open at once.
 - **He acts without asking.** Claude Code runs with permission to open apps, run commands and change files on your Mac. He's told to ask out loud before he sends, posts, buys or deletes anything. That's an instruction, not a guarantee.
 - **He mishears.** Speech recognition gets words wrong, and a TV or someone else in the room can sound like you.
 - **Check his work.** Read what he changes before you ship it. Keep your projects in git and backed up.
-- **It costs you.** Everything he does uses your Claude plan. A paid voice bills your ElevenLabs account.
+- **It costs you.** Everything he does uses your Claude plan, about as much as typing the same things to Claude Code. We believe he adds little on top (a short note on who he is, which Claude caches, and one quiet warm-up when you open a project), but it's hard to measure exactly, so watch your usage the first few days. A paid voice bills your ElevenLabs account.
 - **Your words leave your Mac.** Speech becomes text on your Mac. That text goes to Anthropic through your Claude Code login, and to ElevenLabs if you use a paid voice. Their terms apply.
 - **Not for anything that matters if it goes wrong.** No medical, legal or money decisions, and nothing involving other people's private data.
 - **No warranty.** Lenny is free, open source (MIT) and provided as is. You use it at your own risk.
