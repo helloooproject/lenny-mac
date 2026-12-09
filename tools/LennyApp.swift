@@ -15,6 +15,12 @@ func isLenny(host: String?, port p: Int?) -> Bool {
     (host == "localhost" || host == "127.0.0.1") && p == Int(port)
 }
 
+// a borderless window (the badge) can't take focus by default, so clicks on it made macOS play its error sound
+final class LennyWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
 final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     // the page tells us where its own buttons sit in the drag strip (and when its menu is open), so those clicks reach it
@@ -39,7 +45,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         web.navigationDelegate = self
         web.setValue(false, forKey: "drawsBackground")               // no white flash before the page paints
 
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 356, height: 200),   // small: a little window that keeps you company
+        window = LennyWindow(contentRect: NSRect(x: 0, y: 0, width: 356, height: 200),   // small: a little window that keeps you company
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.titlebarAppearsTransparent = true
@@ -77,10 +83,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                 defer { me.downAt = nil; me.dragging = false; me.badgeBtn = false }
                 if me.mini && me.badgeBtn { return e }
                 if me.mini {
-                    if !me.dragging, me.downAt != nil {
-                        me.fullFrame.origin = NSPoint(x: me.window.frame.maxX - me.fullFrame.width, y: me.window.frame.maxY - me.fullFrame.height)
-                        me.setMini(false)
-                    }
+                    if !me.dragging, me.downAt != nil { me.setMini(false) }
                     return nil
                 }
                 if me.dragging {                                          // a move, not a click: the page never sees this release
@@ -189,10 +192,41 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     var mini = false
     var badgeBtn = false   // this press is on the badge's mute button
     var fullFrame = NSRect.zero
+    var badgeAt = NSRect.zero   // where the badge landed, to tell whether it was dragged since
     func setMini(_ on: Bool) {
         guard on != mini else { return }
         if on { closePanel() }
         mini = on
+        if on {
+            // hide: lose the frame, round off, shrink into his top-right corner, then the page shows only his face
+            badgeStyle(true)
+            fullFrame = window.frame
+            window.minSize = NSSize(width: 48, height: 48)
+            let s: CGFloat = 168
+            badgeAt = NSRect(x: fullFrame.maxX - s, y: fullFrame.maxY - s, width: s, height: s)
+            window.setFrame(badgeAt, display: true, animate: true)
+            web.evaluateJavaScript("window.__mini && window.__mini(true)", completionHandler: nil)
+        } else {
+            // show = hide played backwards: grow from the badge (still round, face only) back to where he was, then the frame
+            // and the page's buttons return. If the badge was dragged somewhere, he opens from there (top-right corner kept).
+            var f = fullFrame
+            if window.frame.origin != badgeAt.origin {
+                f.origin = NSPoint(x: window.frame.maxX - f.width, y: window.frame.maxY - f.height)
+            }
+            if let vis = (window.screen ?? NSScreen.main)?.visibleFrame {   // kept on screen
+                f.size.width = min(f.width, vis.width); f.size.height = min(f.height, vis.height)
+                f.origin.x = min(max(f.minX, vis.minX), vis.maxX - f.width)
+                f.origin.y = min(max(f.minY, vis.minY), vis.maxY - f.height)
+            }
+            fullFrame = f
+            window.minSize = NSSize(width: 240, height: 135)
+            window.setFrame(f, display: true, animate: true)
+            badgeStyle(false)
+            window.setFrame(f, display: true)   // the title bar style change can nudge the frame: pin it
+            web.evaluateJavaScript("window.__mini && window.__mini(false)", completionHandler: nil)
+        }
+    }
+    func badgeStyle(_ on: Bool) {
         for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(b)?.isHidden = on }
         window.setFrameAutosaveName(on ? "" : "Lenny.small")    // the badge size is never saved as his window size
         // the badge has no window frame at all (a titled window always draws a thin border line)
@@ -206,24 +240,6 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         web.wantsLayer = true
         web.layer?.cornerRadius = on ? 28 : 0
         web.layer?.masksToBounds = on
-        if on {
-            fullFrame = window.frame
-            window.minSize = NSSize(width: 48, height: 48)
-            let s: CGFloat = 168
-            window.setFrame(NSRect(x: fullFrame.maxX - s, y: fullFrame.maxY - s, width: s, height: s), display: true, animate: true)
-        } else {
-            // back to full size, kept on screen (the badge may have been dragged to an edge)
-            var f = fullFrame
-            if let vis = (window.screen ?? NSScreen.main)?.visibleFrame {
-                f.size.width = min(f.width, vis.width); f.size.height = min(f.height, vis.height)
-                f.origin.x = min(max(f.minX, vis.minX), vis.maxX - f.width)
-                f.origin.y = min(max(f.minY, vis.minY), vis.maxY - f.height)
-            }
-            fullFrame = f
-            window.setFrame(f, display: true, animate: true)
-            window.minSize = NSSize(width: 240, height: 135)
-        }
-        web.evaluateJavaScript("window.__mini && window.__mini(\(on))", completionHandler: nil)
     }
 
     // Low Power Mode: WebKit won't start a video until you click, so her face sat frozen. Once the page loads,
