@@ -576,7 +576,7 @@ def step_text(name, inp):
         cmd = (inp.get("command") or "").strip()
         if "tools/job.sh" in cmd:
             return "Started a background job"
-        if len(cmd) > 90 and inp.get("description"):
+        if inp.get("description"):  # plain words ("Check the site's git status") beat the raw command
             return "Bash: " + short(inp["description"])
         return "Bash: " + short((cmd.splitlines() or [""])[0])
     if name in ("Read", "Edit", "Write", "MultiEdit", "NotebookEdit"):
