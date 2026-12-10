@@ -17,7 +17,7 @@ func line(_ obj: [String: Any]) {
 }
 let words = Array(CommandLine.arguments.dropFirst())
 func transcriber() -> DictationTranscriber {
-    DictationTranscriber(locale: Locale(identifier: "en-US"), preset: .progressiveShortDictation)
+    DictationTranscriber(locale: Locale(identifier: "en-US"), preset: .progressiveLongDictation)   // the preset Utter uses: noticeably better on full sentences
 }
 let inFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
 

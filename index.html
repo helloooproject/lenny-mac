@@ -1756,7 +1756,7 @@ window.__lenny = { heard, heardText, ask, speak, hush, jot, busyNow, setMuted: o
 // voice up before the detector hears it, so you don't have to raise your voice
 let micRaw, micCtx;                                   // kept so Pause can switch the mic fully off
 async function micStream() {
-  const raw = micRaw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: false } });
+  const raw = micRaw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, voiceIsolation: false } });
   raw.getAudioTracks().forEach(t => { t.onended = () => plog('mic track ended'); t.onmute = () => plog('mic muted by the system'); t.onunmute = () => plog('mic back'); });
   if (!(prefs.boost > 1)) return raw;
   const ctx = micCtx = new AudioContext(), src = ctx.createMediaStreamSource(raw), g = ctx.createGain(), out = ctx.createMediaStreamDestination();
