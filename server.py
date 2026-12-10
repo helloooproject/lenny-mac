@@ -342,6 +342,18 @@ def new_member(ch, key, folder="general", name="", personality=""):
     }
 
 
+def lenny_voice(crew, m):
+    """A new Lenny speaks like the Lenny you already have: copy the general one's voice (e.g. Fred) if it still works."""
+    if m.get("face") == "lenny":
+        have = next((c for c in crew if c.get("key") == "general"), None) or next(
+            (c for c in crew if c.get("face") == "lenny"), None
+        )
+        v = have and have.get("voice")
+        if v and (v in installed_voices() or (not native_voice() and v in VOICES)):
+            m["voice"] = v
+    return m
+
+
 def crew_list(t=None):
     t = t or _threads()
     crew = t.get("crew") or []
@@ -349,7 +361,7 @@ def crew_list(t=None):
         crew = [dict(new_member(CHARACTERS["lenny"], "general"))]
         del crew[0]["folder"]
     if t["active"] not in [c["key"] for c in crew]:
-        crew = crew[: CREW_MAX - 1] + [new_member(CHARACTERS["lenny"], t["active"], t["active"])]
+        crew = crew[: CREW_MAX - 1] + [lenny_voice(crew, new_member(CHARACTERS["lenny"], t["active"], t["active"]))]
     return crew
 
 
@@ -413,7 +425,7 @@ def crew_api(b):
         )
         import uuid
 
-        m = new_member(ch, "i" + uuid.uuid4().hex[:8], folder, a.get("name"), a.get("personality"))
+        m = lenny_voice(crew, new_member(ch, "i" + uuid.uuid4().hex[:8], folder, a.get("name"), a.get("personality")))
         if a.get("voice") in installed_voices() or (not native_voice() and a.get("voice") in VOICES):
             m["voice"] = a["voice"]
         crew.append(m)
@@ -507,7 +519,7 @@ def switch_thread(project):
                 return {"error": "Three are open, the most. Tell them to close one in the menu first."}
             import uuid
 
-            hit = new_member(CHARACTERS["lenny"], "i" + uuid.uuid4().hex[:8], key)
+            hit = lenny_voice(crew, new_member(CHARACTERS["lenny"], "i" + uuid.uuid4().hex[:8], key))
             crew.append(hit)
         t["crew"] = crew
         t["active"] = hit["key"]
