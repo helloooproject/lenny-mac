@@ -737,7 +737,7 @@ let youT, subT;
 function you(text) {
   const p = $('you'); clearTimeout(youT);
   p.textContent = tail(text, small() ? 44 : 220); p.classList.add('on');
-  p.classList.toggle('aside', !!prefs.nameOnly && !held && !WAKE.test(text));   // not for him: dimmed
+  p.classList.toggle('aside', !!prefs.nameOnly && !held && !WAKE.test(text) && !(/\?\s*$/.test(lastSaid || '') && Date.now() - lastSpokeEnd < 12000));   // not for him: dimmed
   youT = setTimeout(() => p.classList.remove('on'), 9000);
 }
 // the small app window: captions get shorter pieces
@@ -1654,7 +1654,9 @@ async function heardText(text) {
   // "not talking to you": he stops answering until you say his name (room mode). Free; nothing goes to Claude.
   if (document.body.classList.contains('busy') && STOP_SAID.test(text.trim())) { you(text); stopWork(); return; }
   if (ASIDE.test(text)) { you(text); roomMode = true; jot('lenny', 'Okay.'); speak('Okay.'); return; }   // just "Okay.", then quiet until his name
-  if (prefs.nameOnly && !WAKE.test(text) && !held) {   // not for him: grey, plus (at most every 30s) how to reach him
+  // he just asked you something ("What is it?"): your answer is for him, no name needed (for 12s after he stops)
+  const answering = /\?\s*$/.test(lastSaid || '') && !speaking && Date.now() - lastSpokeEnd < 12000;
+  if (prefs.nameOnly && !WAKE.test(text) && !held && !answering) {   // not for him: grey, plus (at most every 30s) how to reach him
     you(text); dip(false); plog('skipped (no name): ' + text);
     if (!speaking && Date.now() - nameHintAt > 30000) {
       nameHintAt = Date.now();
