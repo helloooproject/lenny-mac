@@ -458,6 +458,12 @@
 <aside class="wlog" id="wlog" hidden aria-label="What Claude is doing"></aside>
 
 <script type="module">
+// page.log: the window's errors and mic/voice events reach the server, so "he stopped hearing me" can be diagnosed
+const plog = t => fetch('/api/pagelog', { method: 'POST', body: JSON.stringify({ text: t }) }).catch(() => {});
+addEventListener('error', e => plog(`error: ${e.message} @${e.lineno}`));
+addEventListener('unhandledrejection', e => plog(`rejection: ${e.reason?.message || e.reason}`));
+for (const k of ['warn', 'error']) { const f = console[k].bind(console); console[k] = (...a) => { f(...a); plog(`${k}: ${a.map(x => x?.message || (typeof x === 'string' ? x : JSON.stringify(x))).join(' ').slice(0, 300)}`); }; }
+plog('window opened');
 /*
   How Lenny works. One exchange, start to finish:
     1. EARS: a voice detector (Silero VAD) runs right here in the page. It sends nothing while the room is quiet.
@@ -1088,6 +1094,7 @@ function speak(text) {
     mouth.onended = () => { lastSpokeEnd = Date.now(); if (my === sayN) { speaking = false; duck(false); setState(awake() ? 'listening' : 'idle'); } done(my === sayN); };
     // his voice failed (no voice, no ffmpeg, ElevenLabs refused): show the words, and why is in server.log
     mouth.onerror = () => {
+      plog('voice playback error: ' + (mouth.error?.code || '?'));
       if (my !== sayN || !mouth.getAttribute('src')) return done(false);
       speaking = false; duck(false); setState(awake() ? 'listening' : 'idle');
       console.warn('[lenny] voice failed for:', text); sub(text, { hold: 8000 }); done(true);
@@ -1146,6 +1153,7 @@ function dip(on) {
 function hush(ms = 300) {
   dipped = false;
   if (!speaking) return;
+  plog('cut off mid-line by: ' + (new Error().stack || '').split('\n')[2]?.trim());
   sayN++; speaking = false; sayDone?.(false); sub('');   // cut off: his words go with his voice, never left hanging
   ramp(lennyGain, 0, ms / 1000); duck(false);
   setTimeout(() => { mouth.pause(); mouth.removeAttribute('src'); mouth.load(); }, ms + 20);
@@ -1729,6 +1737,7 @@ window.__lenny = { heard, heardText, ask, speak, hush, jot, busyNow, setMuted: o
 let micRaw, micCtx;                                   // kept so Pause can switch the mic fully off
 async function micStream() {
   const raw = micRaw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: false } });
+  raw.getAudioTracks().forEach(t => { t.onended = () => plog('mic track ended'); t.onmute = () => plog('mic muted by the system'); t.onunmute = () => plog('mic back'); });
   if (!(prefs.boost > 1)) return raw;
   const ctx = micCtx = new AudioContext(), src = ctx.createMediaStreamSource(raw), g = ctx.createGain(), out = ctx.createMediaStreamDestination();
   g.gain.value = prefs.boost; src.connect(g).connect(out);
@@ -1749,7 +1758,7 @@ earsLib.catch(() => { earsLibFailed = true; });
 // mic fully off: detector gone, mic released (Chrome's red mic dot disappears)
 let earsGen = 0;   // bumped on every close: a mic still opening when you mute is shut the moment it arrives
 function closeEars() {
-  earsGen++; live.cancel();
+  plog('ears off'); earsGen++; live.cancel();
   ears?.destroy(); ears = null;
   micRaw?.getTracks().forEach(t => t.stop()); micRaw = null;
   micCtx?.close().catch(() => {}); micCtx = null;
@@ -1772,7 +1781,7 @@ async function openEars() {
     onSpeechEnd: audio => { hearing = false; lastHeard = Date.now(); live.end(audio); },
   });
   if (my !== earsGen || muted || paused) { e.destroy(); micRaw?.getTracks().forEach(t => t.stop()); micRaw = null; return; }
-  ears = e; ears.start();
+  ears = e; ears.start(); plog('ears on');
 }
 
 /* ---------------- coming in ----------------

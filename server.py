@@ -2033,6 +2033,11 @@ class H(SimpleHTTPRequestHandler):
             # the tools-only routes need the token the server gave its own processes (see TOKEN)
             if self.path in ("/api/job", "/api/thread") and self.headers.get("X-Lenny-Token") != TOKEN:
                 return self.send_json({"error": "forbidden"}, 403)
+            if self.path == "/api/pagelog":  # the window's own errors and mic/voice events -> page.log (for diagnosing)
+                b = json.loads(raw or b"{}")
+                with _append(ROOT / "page.log") as f:
+                    f.write(f"{time.strftime('%H:%M:%S')}  {str(b.get('text', ''))[:500]}\n")
+                return self.send_json({"ok": True})
             if self.path == "/api/log":  # {"who": "you"|"lenny", "text": ...} -> sessions/YYYY-MM-DD.txt
                 b = json.loads(raw)
                 SESSIONS.mkdir(exist_ok=True)
