@@ -772,6 +772,14 @@ def brain_proc():
             "their ElevenLabs credits. Never switch it yourself."
         )
     m = crew_member(key)
+    v = m.get("voice") or ""
+    said = (
+        f"the ElevenLabs voice {VOICES[v].get('name', v)}" if KEY and v in VOICES else f"the Mac voice {v or 'default'}"
+    )
+    ctx += (
+        f"\n\nYOUR VOICE right now is {said}. You can't change it or put on an accent yourself: if they ask, tell them "
+        "it's the pencil next to your name, where they pick a voice. Never open System Settings for a voice."
+    )
     you = ""
     if m["name"] != "Lenny" or m["personality"]:
         you = (
