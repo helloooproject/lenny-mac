@@ -97,6 +97,8 @@ def real_key(v):
 
 
 KEY = real_key(env_val("ELEVENLABS_API_KEY"))  # optional: without it Lenny runs free (Mac voice + Mac ears)
+# LENNY_EARS=scribe in .env: hear with ElevenLabs Scribe (paid, much more accurate) instead of the Mac's free engine
+SCRIBE_EARS = env_val("LENNY_EARS").lower() == "scribe" and bool(KEY)
 VOICES = json.loads((ROOT / "voices.json").read_text())  # the ElevenLabs voices, used only with a key
 SESSIONS = ROOT / "sessions"  # every day's transcript, one file per day (private, gitignored)
 INBOX = ROOT / "inbox"  # files dropped on his window (private, gitignored)
@@ -1343,6 +1345,8 @@ def _heard(text, secs, engine="mac"):
 def hear_live(b):
     """Live take: the page streams your audio while you talk ({start} / {pcm} / {end} / {cancel}).
     pcm -> the newest guess (for the caption); end -> the final text, ~0.2s after you stop."""
+    if SCRIBE_EARS:  # the page falls back to sending the whole clip, which goes to Scribe
+        return {"error": "scribe ears"}
     with _hl_lock:
         p = _hl_proc()
         if b.get("start"):
@@ -1359,7 +1363,7 @@ def hear_live(b):
 
 
 def hear(audio):
-    if HEAR_LOCAL.exists():
+    if HEAR_LOCAL.exists() and not SCRIBE_EARS:
         try:
             return hear_local(audio)
         except Exception as e:
