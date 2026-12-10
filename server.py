@@ -777,8 +777,10 @@ def brain_proc():
         f"the ElevenLabs voice {VOICES[v].get('name', v)}" if KEY and v in VOICES else f"the Mac voice {v or 'default'}"
     )
     ctx += (
-        f"\n\nYOUR VOICE right now is {said}. You can't change it or put on an accent yourself: if they ask, tell them "
-        "it's the pencil next to your name, where they pick a voice. Never open System Settings for a voice."
+        f"\n\nYOUR VOICE right now is {said}, and it is working: they are hearing it. Voice is a setting: the pencil "
+        "next to your name. If they ask about your voice or an accent, say which voice you're on and point them to the "
+        "pencil, in one sentence. Don't explain ElevenLabs, Mac voices or keys, never say something needs switching on, "
+        "and never open System Settings for a voice. Anything you said earlier about your voice may be wrong: this is right."
     )
     you = ""
     if m["name"] != "Lenny" or m["personality"]:
