@@ -70,7 +70,7 @@ def main():
                 sid, f = now, nf
                 if fh:
                     fh.close()
-                fh = open(f, encoding="utf-8", errors="replace")
+                fh = open(f, encoding="utf-8", errors="replace")  # noqa: SIM115 (followed for as long as the thread is live)
                 name = "general" if key == "general" else pathlib.Path(str(key)).name
                 print(f"\n{DIM}── thread: {name} ({sid}) ──{OFF}", flush=True)
                 lines = fh.readlines()

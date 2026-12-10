@@ -30,8 +30,8 @@ import os
 import pathlib
 import queue
 import re
-import signal
 import shlex
+import signal
 import subprocess
 import threading
 import time
@@ -564,15 +564,39 @@ def _kill_tree(pr):
 
 
 _BASH_WORDS = {
-    "git": "Checking the code history", "curl": "Checking a web page", "open": "Opening it for you",
-    "python3": "Running a script", "python": "Running a script", "node": "Running a script", "npx": "Running a tool",
-    "npm": "Running a tool", "sed": "Editing a file", "mkdir": "Making a folder", "cp": "Copying files",
-    "mv": "Moving files", "ls": "Looking through files", "find": "Looking through files", "grep": "Searching the code",
-    "rg": "Searching the code", "cat": "Reading a file", "head": "Reading a file", "tail": "Reading a file",
-    "sips": "Checking the images", "ffmpeg": "Working on the video", "ffprobe": "Checking the video",
-    "rsync": "Copying files", "ssh": "Working on the server", "gh": "Checking GitHub", "netlify": "Working on Netlify",
-    "osascript": "Working with an app", "swiftc": "Building the app", "xcodebuild": "Building the app",
-    "screencapture": "Taking a screenshot", "sleep": "Waiting a moment", "kill": "Stopping something", "pkill": "Stopping something",
+    "git": "Checking the code history",
+    "curl": "Checking a web page",
+    "open": "Opening it for you",
+    "python3": "Running a script",
+    "python": "Running a script",
+    "node": "Running a script",
+    "npx": "Running a tool",
+    "npm": "Running a tool",
+    "sed": "Editing a file",
+    "mkdir": "Making a folder",
+    "cp": "Copying files",
+    "mv": "Moving files",
+    "ls": "Looking through files",
+    "find": "Looking through files",
+    "grep": "Searching the code",
+    "rg": "Searching the code",
+    "cat": "Reading a file",
+    "head": "Reading a file",
+    "tail": "Reading a file",
+    "sips": "Checking the images",
+    "ffmpeg": "Working on the video",
+    "ffprobe": "Checking the video",
+    "rsync": "Copying files",
+    "ssh": "Working on the server",
+    "gh": "Checking GitHub",
+    "netlify": "Working on Netlify",
+    "osascript": "Working with an app",
+    "swiftc": "Building the app",
+    "xcodebuild": "Building the app",
+    "screencapture": "Taking a screenshot",
+    "sleep": "Waiting a moment",
+    "kill": "Stopping something",
+    "pkill": "Stopping something",
 }
 
 
@@ -2014,13 +2038,21 @@ class H(SimpleHTTPRequestHandler):
                         "live": jobs_live(),
                     }
                 )
-            if self.path == "/api/terminal":  # Menu > Terminal: a live, read-only view of what he's doing (tools/watch.py)
+            if (
+                self.path == "/api/terminal"
+            ):  # Menu > Terminal: a live, read-only view of what he's doing (tools/watch.py)
                 cmd = f"python3 {shlex.quote(str(ROOT / 'tools' / 'watch.py'))}"
                 esc = cmd.replace("\\", "\\\\").replace('"', '\\"')
                 subprocess.Popen(
-                    ["osascript", "-e", f'tell application "Terminal" to do script "{esc}"',
-                     "-e", 'tell application "Terminal" to activate'],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    [
+                        "osascript",
+                        "-e",
+                        f'tell application "Terminal" to do script "{esc}"',
+                        "-e",
+                        'tell application "Terminal" to activate',
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
                 )
                 return self.send_json({"ok": True})
             if self.path == "/api/working":  # running/queued jobs + ones finished in the last 10 min, for the badge

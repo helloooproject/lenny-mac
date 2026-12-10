@@ -178,7 +178,9 @@ class Brain(LennyTestCase):
             "Chrome: open example.com/apps",
         )
         self.assertEqual(st("Bash", {"command": "git status"}), "Helper: Checking the code history")
-        self.assertEqual(st("Bash", {"command": "cd x; for f in *.png; do sips -g a $f; done"}), "Helper: Checking the images")
+        self.assertEqual(
+            st("Bash", {"command": "cd x; for f in *.png; do sips -g a $f; done"}), "Helper: Checking the images"
+        )
         self.assertEqual(st("Read", {"file_path": "/a/b/README.md"}), "Read: README.md")
         self.assertEqual(st("WebSearch", {"query": "weather"}), "Web search: weather")
 
