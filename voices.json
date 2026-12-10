@@ -25,6 +25,8 @@
   },
   "alba": {
     "voice_id": "eh9GHWIaYsZB3Alk8wrY",
-    "name": "Alba"
+    "name": "Alba",
+    "min_stability": 0.85,
+    "min_similarity": 0.9
   }
 }

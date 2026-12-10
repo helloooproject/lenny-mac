@@ -1454,6 +1454,9 @@ def say_stream(who, text, speed, stability, similarity, prev=""):
     if not KEY:
         raise RuntimeError("No ElevenLabs key: pick a Mac voice instead")
     vid = VOICES[who]["voice_id"]
+    # an accented voice drifts toward American between lines at low stability: voices.json can set a floor
+    stability = max(stability, VOICES[who].get("min_stability", 0))
+    similarity = max(similarity, VOICES[who].get("min_similarity", 0))
     req = urllib.request.Request(
         f"https://api.elevenlabs.io/v1/text-to-speech/{vid}/stream?output_format=mp3_44100_128",
         method="POST",
