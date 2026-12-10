@@ -630,6 +630,7 @@ const Side = (() => {
     const ears = await fetch('/api/ears').then(r => r.json()).catch(() => ({}));
     el.replaceChildren(h('h4', {}, 'Tune'), h('div', { class: 'trows' },
       line('Speaking pace', choice([['Slower', .75], ['Natural', .85], ['Faster', 1]], p.tts?.[who]?.speed ?? .85, v => post({ speed: v }))),
+      line('Answers', choice([['Anyone talking', 0], ['Only when called', 1]], p.nameOnly ? 1 : 0, v => post({ nameOnly: v }))),
       line('Hearing', choice([['Keen', .35], ['Normal', .5], ['Strict', .8]], p.sens ?? .5, v => post({ sens: v }))),
       ears.key && line('Hearing with', choice([['Mac (free)', 0], ['ElevenLabs (uses credits)', 1]], ears.scribe ? 1 : 0, v => fetch('/api/ears', { method: 'POST', body: JSON.stringify({ scribe: !!v }) }))),
       line('Mic boost', choice([['Off', 1], ['Low', 1.6], ['Medium', 2.5], ['High', 4]], p.boost ?? 1.6, v => post({ boost: v }))),
@@ -1438,6 +1439,7 @@ window.__fromPanel = msg => {
   if (msg.crew) crewCall();
   if (msg.speed) { prefs.tts[prefs.who] = Object.assign(vs(), { speed: +msg.speed }); save(); warmLines(); }
   if (msg.hear) { graph(); ac.resume(); speak("I'm here. Take your time."); }
+  if ('nameOnly' in msg) { prefs.nameOnly = !!msg.nameOnly; save(); roomMode = false; }
   if (msg.sens) { prefs.sens = +msg.sens; save(); ears?.setOptions({ positiveSpeechThreshold: prefs.sens, negativeSpeechThreshold: prefs.sens - .15 }); }
   if (msg.boost) { prefs.boost = +msg.boost; save(); if (ears) { closeEars(); openEars().catch(e => console.warn(e)); } }
   if (msg.vol != null) setVol(msg.vol);
@@ -1602,7 +1604,7 @@ const live = (() => {
       if (!on || !r.partial) return;
       you(r.partial);
       // talking over him: two real words that aren't his own voice coming back stop him now, not at the end of your sentence
-      if (speaking && words(r.partial).length >= 2 && !isEcho(r.partial)) { jot('lenny', `[cut off: heard "${r.partial}"]`); hush(); }   // logged: a cut-off you didn't mean can be traced
+      if (speaking && words(r.partial).length >= 2 && !isEcho(r.partial) && (!prefs.nameOnly || WAKE.test(r.partial))) { jot('lenny', `[cut off: heard "${r.partial}"]`); hush(); }   // logged: a cut-off you didn't mean can be traced
     });
   };
   return {
@@ -1650,6 +1652,9 @@ async function heardText(text) {
   if (document.body.classList.contains('busy') && STOP_SAID.test(text.trim())) { you(text); stopWork(); return; }
   if (ASIDE.test(text)) { you(text); roomMode = true; jot('lenny', 'Okay.'); speak('Okay.'); return; }   // just "Okay.", then quiet until his name
   if (roomMode) { if (!WAKE.test(text)) { you(text); dip(false); return; } roomMode = false; skips = 0; }
+  // "Only when called" (Tune): other voices in the room never reach him. His name does, and so does a follow-up
+  // within 15s of his last line (a conversation doesn't need his name every sentence)
+  if (prefs.nameOnly && !WAKE.test(text) && !held && !(Date.now() - lastSpokeEnd < 15000 && !speaking)) { dip(false); return; }
   if (!held && ACK.test(text)) { you(text); dip(false); return; }   // "OK", "yeah", "thanks": nothing to answer
   // "say that again": the same audio again, no new answer (free, and with ElevenLabs no new credits: his last line is cached)
   if (!held && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); return; }
