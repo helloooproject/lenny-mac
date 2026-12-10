@@ -621,9 +621,11 @@ const Side = (() => {
     };
     const line = (k, ...kids) => h('div', {}, h('div', { class: 'k' }, k), h('div', { class: 'opts' }, kids));
     const music = await fetch('/api/music').then(r => r.json()).catch(() => []);
+    const ears = await fetch('/api/ears').then(r => r.json()).catch(() => ({}));
     el.replaceChildren(h('h4', {}, 'Tune'), h('div', { class: 'trows' },
       line('Speaking pace', choice([['Slower', .75], ['Natural', .85], ['Faster', 1]], p.tts?.[who]?.speed ?? .85, v => post({ speed: v }))),
       line('Hearing', choice([['Keen', .35], ['Normal', .5], ['Strict', .8]], p.sens ?? .5, v => post({ sens: v }))),
+      ears.key && line('Hearing with', choice([['Mac (free)', 0], ['ElevenLabs (uses credits)', 1]], ears.scribe ? 1 : 0, v => fetch('/api/ears', { method: 'POST', body: JSON.stringify({ scribe: !!v }) }))),
       line('Mic boost', choice([['Off', 1], ['Low', 1.6], ['Medium', 2.5], ['High', 4]], p.boost ?? 1.6, v => post({ boost: v }))),
       APP && line('Keep on top', choice([['On', 1], ['Off', 0]], +(new URLSearchParams(location.search).get('top') ?? 1), v => APP.postMessage({ onTop: !!v }))),
       MUSIC && line('Music', ...(music.length

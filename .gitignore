@@ -35,6 +35,7 @@ sessions/
 worklog/
 cache/
 native-voice.txt
+ears.txt
 control.json
 crew.json
 notes.md

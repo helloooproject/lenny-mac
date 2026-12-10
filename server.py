@@ -97,8 +97,21 @@ def real_key(v):
 
 
 KEY = real_key(env_val("ELEVENLABS_API_KEY"))  # optional: without it Lenny runs free (Mac voice + Mac ears)
-# LENNY_EARS=scribe in .env: hear with ElevenLabs Scribe (paid, much more accurate) instead of the Mac's free engine
-SCRIBE_EARS = env_val("LENNY_EARS").lower() == "scribe" and bool(KEY)
+# Hearing: the Mac's free engine, or ElevenLabs Scribe (paid, much more accurate). Off unless they choose it:
+# Tune > Hearing with, or LENNY_EARS=scribe in .env. Only possible with a key.
+EARS_FILE = ROOT / "ears.txt"
+
+
+def scribe_ears():
+    if not KEY:
+        return False
+    try:
+        chosen = EARS_FILE.read_text().strip()
+    except OSError:
+        chosen = ""
+    return (chosen or env_val("LENNY_EARS")).lower() == "scribe"
+
+
 VOICES = json.loads((ROOT / "voices.json").read_text())  # the ElevenLabs voices, used only with a key
 SESSIONS = ROOT / "sessions"  # every day's transcript, one file per day (private, gitignored)
 INBOX = ROOT / "inbox"  # files dropped on his window (private, gitignored)
@@ -741,6 +754,12 @@ def brain_proc():
     char = (ROOT / "prompt.md").read_text()
     ctx = ROOT / "LENNY_CONTEXT.md"
     ctx = "\n\n" + ctx.read_text() if ctx.exists() else ""
+    if KEY and not scribe_ears():  # they could hear better, at a cost: say so once, only if you keep mishearing them
+        ctx += (
+            "\n\nYOUR EARS are the Mac's free speech engine. If they say you misheard them two or three times, tell them "
+            "once, in a sentence: you'd hear them better with ElevenLabs, it's in Tune under Hearing with, and it uses "
+            "their ElevenLabs credits. Never switch it yourself."
+        )
     m = crew_member(key)
     you = ""
     if m["name"] != "Lenny" or m["personality"]:
@@ -1345,7 +1364,7 @@ def _heard(text, secs, engine="mac"):
 def hear_live(b):
     """Live take: the page streams your audio while you talk ({start} / {pcm} / {end} / {cancel}).
     pcm -> the newest guess (for the caption); end -> the final text, ~0.2s after you stop."""
-    if SCRIBE_EARS:  # the page falls back to sending the whole clip, which goes to Scribe
+    if scribe_ears():  # the page falls back to sending the whole clip, which goes to Scribe
         return {"error": "scribe ears"}
     with _hl_lock:
         p = _hl_proc()
@@ -1363,7 +1382,7 @@ def hear_live(b):
 
 
 def hear(audio):
-    if HEAR_LOCAL.exists() and not SCRIBE_EARS:
+    if HEAR_LOCAL.exists() and not scribe_ears():
         try:
             return hear_local(audio)
         except Exception as e:
@@ -1821,6 +1840,8 @@ class H(SimpleHTTPRequestHandler):
         if not path.startswith("/api/") and not static_ok(path):
             return self.send_error(404)
         try:
+            if path == "/api/ears":  # Tune > Hearing: is Scribe possible (a key), and is it on
+                return self.send_json({"key": bool(KEY), "scribe": scribe_ears()})
             if path == "/api/voice":  # which voice he's using, and whether better Mac voices are installed
                 return self.send_json(voice_status())
             if path == "/api/music":  # every song in music/, no playlist needed
@@ -2101,6 +2122,9 @@ class H(SimpleHTTPRequestHandler):
                 return
             if self.path == "/api/stop":  # the stop button
                 return self.send_json(stop_all())
+            if self.path == "/api/ears":  # Tune > Hearing: {scribe: true|false}, kept in ears.txt
+                EARS_FILE.write_text("scribe" if json.loads(raw or b"{}").get("scribe") else "mac")
+                return self.send_json({"key": bool(KEY), "scribe": scribe_ears()})
             if self.path == "/api/crew":  # the menu's companions
                 return self.send_json(crew_api(json.loads(raw or b"{}")))
             if self.path == "/api/thread":  # switch the live thread (tools/thread.sh)
