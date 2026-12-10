@@ -245,6 +245,8 @@ def _session_context(f):
 
 def _session_fresh(f):
     st = f.stat()
+    if time.time() - st.st_mtime < 30 * 60:
+        return True  # mid-conversation: never wipe his memory; Claude Code compacts a long session on its own
     today = time.strftime("%Y-%m-%d") == time.strftime("%Y-%m-%d", time.localtime(st.st_mtime))
     return (today or time.time() - st.st_mtime < BRAIN_IDLE_S) and _session_context(f) < BRAIN_CTX_MAX
 
