@@ -737,7 +737,7 @@ let youT, subT;
 function you(text) {
   const p = $('you'); clearTimeout(youT);
   p.textContent = tail(text, small() ? 44 : 220); p.classList.add('on');
-  p.classList.toggle('aside', !!prefs.nameOnly && !held && !WAKE.test(text) && !(/\?\s*$/.test(lastSaid || '') && Date.now() - lastSpokeEnd < 12000));   // not for him: dimmed
+  p.classList.toggle('aside', !!prefs.nameOnly && !held && !WAKE.test(text) && !inConvo());   // not for him: dimmed
   youT = setTimeout(() => p.classList.remove('on'), 9000);
 }
 // the small app window: captions get shorter pieces
@@ -1578,7 +1578,9 @@ function wav(samples, rate = 16000) {
 }
 // dozing: after DOZE_MS of quiet the room dims; talking wakes him. Room mode: see heardText.
 let dozing = false, dozeT, roomMode = false, skips = 0;
-let nameHintAt = 0;   // last "Say <name> to talk" hint (Only when called)
+let nameHintAt = 0;
+// Only when called: he answered you less than 15s ago, so you're talking with him (his own startup lines don't count)
+const inConvo = () => !speaking && lastSpokeEnd && Date.now() - lastSpokeEnd < 15000 && lastSaid !== SEED;   // last "Say <name> to talk" hint (Only when called)
 const DOZE_MS = 10 * 60 * 1000;
 function nod() {
   clearTimeout(dozeT);
@@ -1654,8 +1656,8 @@ async function heardText(text) {
   // "not talking to you": he stops answering until you say his name (room mode). Free; nothing goes to Claude.
   if (document.body.classList.contains('busy') && STOP_SAID.test(text.trim())) { you(text); stopWork(); return; }
   if (ASIDE.test(text)) { you(text); roomMode = true; jot('lenny', 'Okay.'); speak('Okay.'); return; }   // just "Okay.", then quiet until his name
-  // he just asked you something ("What is it?"): your answer is for him, no name needed (for 12s after he stops)
-  const answering = /\?\s*$/.test(lastSaid || '') && !speaking && Date.now() - lastSpokeEnd < 12000;
+  // mid-conversation: for 15s after he finishes a line, your reply is for him, no name needed
+  const answering = inConvo();
   if (prefs.nameOnly && !WAKE.test(text) && !held && !answering) {   // not for him: grey, plus (at most every 30s) how to reach him
     you(text); dip(false); plog('skipped (no name): ' + text);
     if (!speaking && Date.now() - nameHintAt > 30000) {
