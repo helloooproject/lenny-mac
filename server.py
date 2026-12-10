@@ -31,6 +31,7 @@ import pathlib
 import queue
 import re
 import signal
+import shlex
 import subprocess
 import threading
 import time
@@ -1981,6 +1982,22 @@ class H(SimpleHTTPRequestHandler):
                         "live": jobs_live(),
                     }
                 )
+            if self.path == "/api/terminal":  # "Open in Terminal": the live thread's conversation, as a copy you can type into
+                t = _threads()
+                key = t["active"]
+                folder = folder_of(key, t)
+                cwd = str(pathlib.Path.home()) if folder in ("", "general") else folder
+                sid = t["sessions"].get(key)
+                saved = sid and list((pathlib.Path.home() / ".claude" / "projects").glob(f"*/{sid}.jsonl"))
+                # --fork-session: a copy, so typing there never collides with the session Lenny is using
+                cmd = f"cd {shlex.quote(cwd)} && claude" + (f" --resume {sid} --fork-session" if saved else "")
+                esc = cmd.replace("\\", "\\\\").replace('"', '\\"')
+                subprocess.Popen(
+                    ["osascript", "-e", f'tell application "Terminal" to do script "{esc}"',
+                     "-e", 'tell application "Terminal" to activate'],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                return self.send_json({"ok": True, "resumed": bool(saved)})
             if self.path == "/api/working":  # running/queued jobs + ones finished in the last 10 min, for the badge
                 with _jobs_lock:
                     now = time.time()

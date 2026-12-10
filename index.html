@@ -1474,7 +1474,9 @@ function drawLog(r) {
   if (!kids.length) kids.push(el('div', 'none', 'Nothing running.'));
   const ft = el('div', 'ft'), close = el('button', 'dim', 'Close');
   close.onclick = e => { e.stopPropagation(); closeLog(); };
-  ft.append(close);
+  const term = el('button', 'dim', 'Open in Terminal'); term.title = 'This conversation in Claude Code, as a copy you can type into';
+  term.onclick = e => { e.stopPropagation(); fetch('/api/terminal', { method: 'POST', body: '{}' }); };
+  ft.append(close, term);
   const live = (r?.jobs || []).some(j => j.status === 'running' || j.status === 'queued') || r?.brain?.busy;
   if (live) { const stp = el('button', 'stopw'); stp.append(el('i'), el('span', 'dim', 'Stop')); stp.onclick = e => { e.stopPropagation(); stopWork(); pollLog(); }; ft.append(stp); }
   const keep = wlog.scrollTop; wlog.replaceChildren(...kids, ft); wlog.scrollTop = keep;
