@@ -433,7 +433,7 @@
   <div class="ctrl" id="ctrl">
     <div class="vol" id="volVoice"><span class="k">Voice</span><span class="dots" role="slider" aria-label="Voice volume" tabindex="0"></span></div>
     <div class="vol" id="volMusic"><span class="k">Music</span><span class="dots" role="slider" aria-label="Music volume" tabindex="0"></span></div>
-    <div class="acts"><button id="missionBtn">Mission</button><button id="tuneBtn">Tune</button><button id="helpBtn">Help</button></div>
+    <div class="acts"><button id="missionBtn">Mission</button><button id="tuneBtn">Tune</button><button id="termBtn" title="His conversation in Claude Code, as a copy you can type into">Terminal</button><button id="helpBtn">Help</button></div>
   </div>
   <div class="row">
     <button class="dim" id="muteBtn" aria-pressed="false" title="Mute your mic (M)">Mute mic</button>
@@ -1487,6 +1487,7 @@ async function pollLog() {
 }
 function openLog() { wlog.hidden = false; document.body.classList.remove('menu'); drawLog(lastWork); pollLog(); clearInterval(wlogT); wlogT = setInterval(pollLog, 2000); }
 function closeLog() { wlog.hidden = true; clearInterval(wlogT); }
+$('termBtn').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); fetch('/api/terminal', { method: 'POST', body: '{}' }); };
 $('cbadge').onclick = $('think').onclick = e => { e.stopPropagation(); wlog.hidden ? openLog() : closeLog(); };   // the mark over his head: each step, live
 wlog.addEventListener('click', e => e.stopPropagation());
 addEventListener('pointerdown', e => { if (!wlog.hidden && !wlog.contains(e.target) && !$('cbadge').contains(e.target) && !$('think').contains(e.target)) closeLog(); }, true);
