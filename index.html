@@ -260,6 +260,7 @@
   body.menu .subs p{font-size:clamp(16px,1.6vw,24px)}
   .subs p{max-width:40ch;max-height:calc(3 * 1.3em);overflow:hidden;text-align:center;text-wrap:balance;font-size:clamp(22px,2.2vw,34px);line-height:1.3;color:#efe6d2;opacity:0;transition:opacity .45s ease}
   .subs p.on{opacity:1}
+  .subs p.aside{color:rgba(239,230,210,.4)}   /* Only when called: words he heard that weren't for him (no name), shown dimmed on purpose */
   /* typing to him: start typing anywhere (or press Return), Enter sends, Esc closes */
   .type{position:fixed;left:50%;bottom:6vh;transform:translateX(-50%);z-index:20;width:min(40ch,86vw);background:none;border:0;outline:0;padding:0;
     text-align:center;font:inherit;font-size:clamp(22px,2.2vw,34px);line-height:1.3;color:#cdb46a;caret-color:#cdb46a;opacity:0;pointer-events:none;transition:opacity .2s ease}
@@ -736,6 +737,7 @@ let youT, subT;
 function you(text) {
   const p = $('you'); clearTimeout(youT);
   p.textContent = tail(text, small() ? 44 : 220); p.classList.add('on');
+  p.classList.toggle('aside', !!prefs.nameOnly && !held && !WAKE.test(text));   // not for him: dimmed
   youT = setTimeout(() => p.classList.remove('on'), 9000);
 }
 // the small app window: captions get shorter pieces
@@ -1654,7 +1656,7 @@ async function heardText(text) {
   if (roomMode) { if (!WAKE.test(text)) { you(text); dip(false); return; } roomMode = false; skips = 0; }
   // "Only when called" (Tune): other voices in the room never reach him. Only a line with his name does
   // (plus the rest of that same sentence, if it arrives in pieces)
-  if (prefs.nameOnly && !WAKE.test(text) && !held) { dip(false); return; }
+  if (prefs.nameOnly && !WAKE.test(text) && !held) { you(text); dip(false); return; }
   if (!held && ACK.test(text)) { you(text); dip(false); return; }   // "OK", "yeah", "thanks": nothing to answer
   // "say that again": the same audio again, no new answer (free, and with ElevenLabs no new credits: his last line is cached)
   if (!held && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); return; }
