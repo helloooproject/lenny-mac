@@ -137,6 +137,17 @@ LOCAL = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 # cost.log (gitignored): one line per paid ElevenLabs call, with the credits ElevenLabs reported for it.
 COST_LOG = ROOT / "cost.log"
 SAY_CACHE = ROOT / "cache" / "say"  # lines he has said before, replayed instead of made again (gitignored)
+
+
+def prune_say_cache(days=14):
+    """Every line is kept on disk now (for "say that again"); lines not replayed in two weeks go."""
+    cut = time.time() - days * 86400
+    for f in SAY_CACHE.glob("*.mp3") if SAY_CACHE.exists() else []:
+        with contextlib.suppress(OSError):
+            if f.stat().st_atime < cut and f.stat().st_mtime < cut:
+                f.unlink()
+
+
 _cost_lock = threading.Lock()
 
 
@@ -1696,7 +1707,7 @@ class SayJob:
                 with self.cond:
                     self.buf += chunk
                     self.cond.notify_all()
-            if len(line) <= 200 and self.buf:  # keep short lines on disk for next time
+            if self.buf:  # keep every line on disk: short ones recur, and "say that again" replays a long one free
                 SAY_CACHE.mkdir(parents=True, exist_ok=True)
                 tmp = cached.with_suffix(".part")
                 tmp.write_bytes(bytes(self.buf))
@@ -2175,6 +2186,7 @@ if __name__ == "__main__":
             d.chmod(0o700)
         except OSError:
             pass
+    prune_say_cache()
     print(f"Lenny {__version__} on http://localhost:{PORT}")
     threading.Thread(target=warm_brain, daemon=True).start()  # his brain is ready before you speak
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()

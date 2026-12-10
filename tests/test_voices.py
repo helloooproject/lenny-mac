@@ -87,10 +87,10 @@ class Speaking(LennyTestCase):
         self.get("/api/say?text=I%27m%20here.&who=Samantha")
         self.assertEqual(len(list((self.root / "cache" / "say").glob("*.mp3"))), 1)
 
-    def test_long_lines_are_not_cached(self):
+    def test_long_lines_are_cached_for_say_that_again(self):
         status, _, _ = self.get("/api/say?text=" + "a" * 250 + "&who=Samantha")
         self.assertEqual(status, 200)
-        self.assertEqual(list((self.root / "cache" / "say").glob("*.mp3")), [])
+        self.assertEqual(len(list((self.root / "cache" / "say").glob("*.mp3"))), 1)
 
     def test_elevenlabs_without_a_key_is_an_error(self):
         with self.assertRaises(RuntimeError):

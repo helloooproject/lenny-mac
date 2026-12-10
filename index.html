@@ -1058,9 +1058,12 @@ function isEcho(text) {
 function clean(t) { return (t || '').replace(/\[[^\]]*\]\s*/g, '').trim(); }
 // SPEAK. Streams his reply from /api/say into the `mouth` player.
 // `sayN` numbers each line, so a reply that arrives after you've talked over him is ignored.
+const REPEAT = /^(?:(?:sorry|what|huh|wait|lenny|leela)[,.!?]?\s+)*(?:(?:can|could|would) you\s+)?(?:repeat(?: that| it| yourself)?|say (?:that|it) again|come again|what did you (?:just )?say|pardon(?: me)?|one more time)(?: please)?[.?!]*$/i;
+let lastReply = '';   // his last real answer (not "One moment."), for "say that again"
 function speak(text) {
   text = clean(text);
   if (!text) return Promise.resolve();
+  if (text.length > 25) lastReply = text;
   sayDone?.(false);                              // a newer line replaces one still playing
   const my = ++sayN, v = vs();
   const q = new URLSearchParams({ who: prefs.who, text, prev: lastSaid, pitch: -1.5, speed: v.speed, stability: v.stability, similarity: v.similarity });
@@ -1640,6 +1643,8 @@ async function heardText(text) {
   if (ASIDE.test(text)) { you(text); roomMode = true; jot('lenny', 'Okay.'); speak('Okay.'); return; }   // just "Okay.", then quiet until his name
   if (roomMode) { if (!WAKE.test(text)) { you(text); dip(false); return; } roomMode = false; skips = 0; }
   if (!held && ACK.test(text)) { you(text); dip(false); return; }   // "OK", "yeah", "thanks": nothing to answer
+  // "say that again": the same audio again, no new answer (free, and with ElevenLabs no new credits: his last line is cached)
+  if (!held && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); return; }
   wake(); you(text); hush();
   // don't cut him off: a half sentence ("make an outline for", "um", "...") waits for the rest.
   // Anything he says next is joined on; it goes once he's been quiet HOLD_MS (or he finishes the thought).
