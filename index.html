@@ -1679,6 +1679,23 @@ addEventListener('resize', tellApp); setInterval(tellApp, 1000);
     }
   });
   box.addEventListener('blur', () => { if (!box.value.trim()) close(); });
+  // Cmd-V anywhere in his window: open the field first so the paste lands in it
+  addEventListener('keydown', e => {
+    if (!(e.metaKey && (e.key === 'v' || e.key === 'V'))) return;
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.body.classList.contains('menu')) return;
+    open();
+  }, true);
+  // a pasted picture or file goes to him like a dropped one
+  addEventListener('paste', e => {
+    let fs = [...(e.clipboardData?.files || [])];
+    if (!fs.length) fs = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
+    if (!fs.length) return;
+    e.preventDefault();
+    if (!box.value.trim()) close();
+    addFiles(fs);
+    const rest = fs.filter(f => !f.type.startsWith('audio/'));
+    if (rest.length) dropIn(rest, innerWidth / 2, innerHeight / 2);
+  });
 }
 // the hover UI goes away when the pointer is still or gone, and comes back the moment it moves
 {
