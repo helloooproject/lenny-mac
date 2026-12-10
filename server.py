@@ -1713,7 +1713,7 @@ class SayJob:
                 )
             else:
                 up = say_stream(who, line, speed, stability, similarity, prev)
-                log_cost("say", up.headers.get("character-cost"), f"{len(line)} chars")
+                log_cost("say", up.headers.get("character-cost"), f"{len(line)} chars, voice {who}")
                 up = pitch_shift(up, pitch)  # always: pitch (if any) + chest EQ
             while True:
                 chunk = up.read(4096)

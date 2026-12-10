@@ -1065,7 +1065,7 @@ function isEcho(text) {
 function clean(t) { return (t || '').replace(/\[[^\]]*\]\s*/g, '').trim(); }
 // SPEAK. Streams his reply from /api/say into the `mouth` player.
 // `sayN` numbers each line, so a reply that arrives after you've talked over him is ignored.
-const REPEAT = /^(?:(?:sorry|what|huh|wait|lenny|leela)[,.!?]?\s+)*(?:(?:can|could|would) you\s+)?(?:repeat(?: that| it| yourself)?|say (?:that|it) again|come again|what did you (?:just )?say|pardon(?: me)?|one more time)(?: please)?[.?!]*$/i;
+const REPEAT = /^(?:(?:sorry|what|huh|wait|lenny|leela)[,.!?]?\s+)*(?:(?:can|could|would) you\s+)?(?:repeat(?: that| it| yourself)?|say (?:that|it) again|say again|come again|what did you (?:just )?say|pardon(?: me)?|one more time)(?: please)?[.?!]*$/i;
 let lastReply = '';   // his last real answer (not "One moment."), for "say that again"
 function speak(text) {
   text = clean(text);
@@ -1652,9 +1652,9 @@ async function heardText(text) {
   if (document.body.classList.contains('busy') && STOP_SAID.test(text.trim())) { you(text); stopWork(); return; }
   if (ASIDE.test(text)) { you(text); roomMode = true; jot('lenny', 'Okay.'); speak('Okay.'); return; }   // just "Okay.", then quiet until his name
   if (roomMode) { if (!WAKE.test(text)) { you(text); dip(false); return; } roomMode = false; skips = 0; }
-  // "Only when called" (Tune): other voices in the room never reach him. His name does, and so does a follow-up
-  // within 15s of his last line (a conversation doesn't need his name every sentence)
-  if (prefs.nameOnly && !WAKE.test(text) && !held && !(Date.now() - lastSpokeEnd < 15000 && !speaking)) { dip(false); return; }
+  // "Only when called" (Tune): other voices in the room never reach him. Only a line with his name does
+  // (plus the rest of that same sentence, if it arrives in pieces)
+  if (prefs.nameOnly && !WAKE.test(text) && !held) { dip(false); return; }
   if (!held && ACK.test(text)) { you(text); dip(false); return; }   // "OK", "yeah", "thanks": nothing to answer
   // "say that again": the same audio again, no new answer (free, and with ElevenLabs no new credits: his last line is cached)
   if (!held && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); return; }
