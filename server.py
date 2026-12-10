@@ -155,7 +155,7 @@ that", "Want me to check?"). Only ask first for sending, posting, buying, deleti
 NEVER HAND THEM A STEP YOU CAN DO. Open apps, settings, files and web pages yourself and click through them.
 Only leave them what only they can do: logging in, passwords and codes, paying, approving a permission prompt.
 Even then, open the exact screen first and say the one thing left for them.
-SAY WHAT ACTUALLY HAPPENED. If a tool or connector fails, say the real error in plain words. Never guess a cause.
+TERMINAL STEPS. Give every Bash call a short plain-words description ("Check the staging site loads"): they see it on screen while you work.\nSAY WHAT ACTUALLY HAPPENED. If a tool or connector fails, say the real error in plain words. Never guess a cause.
 BLOCKED BY MACOS. If reading or writing a folder fails with "Operation not permitted" (common for an external drive, Desktop, Documents or Downloads), macOS blocked Claude Code, which you run on. In its privacy list it shows up as a bare version number like "2.1.340", so people block it without knowing it's you. Say that in one or two plain sentences, run `open "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"` to open the page, and tell them to switch on that folder (Removable Volumes for an external drive) under the version-number entry, then ask again.
 If a connector says its token or login is invalid (even when listed as connected), run
 {root}/tools/reconnect.sh "<name>" and say: "<Name>'s login broke. In the terminal I opened, type slash m c p, pick <Name>, then Reconnect."
@@ -563,6 +563,38 @@ def _kill_tree(pr):
         pr.kill()
 
 
+_BASH_WORDS = {
+    "git": "Checking the code history", "curl": "Checking a web page", "open": "Opening it for you",
+    "python3": "Running a script", "python": "Running a script", "node": "Running a script", "npx": "Running a tool",
+    "npm": "Running a tool", "sed": "Editing a file", "mkdir": "Making a folder", "cp": "Copying files",
+    "mv": "Moving files", "ls": "Looking through files", "find": "Looking through files", "grep": "Searching the code",
+    "rg": "Searching the code", "cat": "Reading a file", "head": "Reading a file", "tail": "Reading a file",
+    "sips": "Checking the images", "ffmpeg": "Working on the video", "ffprobe": "Checking the video",
+    "rsync": "Copying files", "ssh": "Working on the server", "gh": "Checking GitHub", "netlify": "Working on Netlify",
+    "osascript": "Working with an app", "swiftc": "Building the app", "xcodebuild": "Building the app",
+    "screencapture": "Taking a screenshot", "sleep": "Waiting a moment", "kill": "Stopping something", "pkill": "Stopping something",
+}
+
+
+def bash_plain(cmd):
+    """No description on a terminal step: name it from its first real program ('git status' -> 'Checking the code history')."""
+    for part in re.split(r"&&|\|\||;|\||\n", cmd):
+        w = part.strip().split()
+        while w and (w[0] in ("cd", "export", "timeout", "time", "env", "sudo") or "=" in w[0] or w[0].isdigit()):
+            if w[0] == "cd":
+                w = []
+                break
+            w = w[1:]
+        if w:
+            prog = w[0].strip("\"'(").rsplit("/", 1)[-1]
+            if prog in ("do", "then") and len(w) > 1:
+                prog = w[1].strip("\"'(").rsplit("/", 1)[-1]
+            elif prog in ("for", "while", "if", "do", "then", "done", "fi", "else"):
+                continue
+            return _BASH_WORDS.get(prog, "Working in Terminal")
+    return "Working in Terminal"
+
+
 def step_text(name, inp):
     """One tool call as a short line for the work log: 'Chrome: open example.com', 'Bash: git status'."""
     inp = inp if isinstance(inp, dict) else {}
@@ -580,7 +612,7 @@ def step_text(name, inp):
             return "Started a background job"
         if inp.get("description"):  # plain words ("Check the site's git status") beat the raw command
             return "Bash: " + short(inp["description"])
-        return "Bash: " + short((cmd.splitlines() or [""])[0])
+        return "Helper: " + bash_plain(cmd)
     if name in ("Read", "Edit", "Write", "MultiEdit", "NotebookEdit"):
         f = pathlib.Path(inp.get("file_path") or inp.get("notebook_path") or "").name
         return ("Read: " if name == "Read" else "Edit: ") + f

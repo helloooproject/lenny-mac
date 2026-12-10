@@ -178,6 +178,8 @@
   #reel li.now{color:var(--y);font-size:13px}
   #reel li.done,#reel li.next{color:rgba(239,230,210,.5);font-size:11px}
   #reel li.in{opacity:0;transform:translateY(6px)}
+  #reel li.next{pointer-events:auto;cursor:pointer}   /* click a queued line to drop it: said to someone else, not to him */
+  #reel li.next:hover{color:var(--y);text-decoration:line-through}
   body.mini #reel{display:none}
   /* the big mark is the way into the work log now; the small one by Stop is gone */
   #cbadge{display:none!important}
@@ -1202,7 +1204,8 @@ function drawReel() {
   rows.push(['now', nowStep || 'Thinking']);
   for (const p of pending) rows.push(['next', said(p)]);
   const ol = $('reel'), old = [...ol.children].map(li => li.textContent);
-  ol.replaceChildren(...rows.map(([c, t]) => { const li = document.createElement('li'); li.className = c; li.textContent = t; if (c === 'now' && curThumbs.length) li.prepend(attEl(curThumbs, 2)); if (!old.includes(li.textContent)) li.classList.add('in'); return li; }));
+  ol.replaceChildren(...rows.map(([c, t], i) => { const li = document.createElement('li'); li.className = c; li.textContent = t;
+    if (c === 'next') { const k = pending.length - (rows.length - i); li.title = 'Click to drop this'; li.onclick = e => { e.stopPropagation(); pending.splice(k, 1); drawReel(); }; } if (c === 'now' && curThumbs.length) li.prepend(attEl(curThumbs, 2)); if (!old.includes(li.textContent)) li.classList.add('in'); return li; }));
   requestAnimationFrame(() => requestAnimationFrame(() => ol.querySelectorAll('.in').forEach(li => li.classList.remove('in'))));
 }
 async function followSteps() {
