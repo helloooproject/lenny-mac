@@ -752,7 +752,7 @@ def brain_proc():
     sid, old, key = brain_session()
     pr = _brain["proc"]
     who = json.dumps(crew_member(key))
-    char_v = (_mtime(ROOT / "prompt.md"), _mtime(ROOT / "LENNY_CONTEXT.md"))
+    char_v = (_mtime(ROOT / "prompt.md"), _mtime(ROOT / "LENNY_CONTEXT.md"), _mtime(ROOT / "HOW-I-WORK.md"))
     if pr and pr.poll() is None and _brain["sid"] == sid and _brain.get("who") == who:
         if _brain.get("char_v") == char_v:
             return pr
@@ -765,6 +765,8 @@ def brain_proc():
     char = (ROOT / "prompt.md").read_text()
     ctx = ROOT / "LENNY_CONTEXT.md"
     ctx = "\n\n" + ctx.read_text() if ctx.exists() else ""
+    how = ROOT / "HOW-I-WORK.md"  # his own app, so "just ask him" gets right answers
+    ctx += "\n\n" + how.read_text() if how.exists() else ""
     if KEY and not scribe_ears():  # they could hear better, at a cost: say so once, only if you keep mishearing them
         ctx += (
             "\n\nYOUR EARS are the Mac's free speech engine. If they say you misheard them two or three times, tell them "
