@@ -1654,17 +1654,18 @@ async function heardText(text) {
   // "not talking to you": he stops answering until you say his name (room mode). Free; nothing goes to Claude.
   if (document.body.classList.contains('busy') && STOP_SAID.test(text.trim())) { you(text); stopWork(); return; }
   if (ASIDE.test(text)) { you(text); roomMode = true; jot('lenny', 'Okay.'); speak('Okay.'); return; }   // just "Okay.", then quiet until his name
-  if (roomMode) { if (!WAKE.test(text)) { you(text); dip(false); return; } roomMode = false; skips = 0; }
-  // "Only when called" (Tune): other voices in the room never reach him. Only a line with his name does
-  // (plus the rest of that same sentence, if it arrives in pieces)
   if (prefs.nameOnly && !WAKE.test(text) && !held) {   // not for him: grey, plus (at most every 30s) how to reach him
-    you(text); dip(false);
+    you(text); dip(false); plog('skipped (no name): ' + text);
     if (!speaking && Date.now() - nameHintAt > 30000) {
       nameHintAt = Date.now();
       sub(`Say “${$('entryName').textContent || 'Lenny'}” to talk to ${faceNow === 'woman' ? 'her' : 'him'}.`, { hint: true, hold: 4000 });
     }
     return;
   }
+  if (prefs.nameOnly && WAKE.test(text)) roomMode = false;   // name said: room mode has nothing to add
+  if (roomMode) { if (!WAKE.test(text)) { you(text); dip(false); return; } roomMode = false; skips = 0; }
+  // "Only when called" (Tune): other voices in the room never reach him. Only a line with his name does
+  // (plus the rest of that same sentence, if it arrives in pieces)
   if (!held && ACK.test(text)) { you(text); dip(false); return; }   // "OK", "yeah", "thanks": nothing to answer
   // "say that again": the same audio again, no new answer (free, and with ElevenLabs no new credits: his last line is cached)
   if (!held && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); return; }
