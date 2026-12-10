@@ -1589,7 +1589,7 @@ const live = (() => {
       if (!on || !r.partial) return;
       you(r.partial);
       // talking over him: two real words that aren't his own voice coming back stop him now, not at the end of your sentence
-      if (speaking && words(r.partial).length >= 2 && !isEcho(r.partial)) hush();
+      if (speaking && words(r.partial).length >= 2 && !isEcho(r.partial)) { jot('lenny', `[cut off: heard "${r.partial}"]`); hush(); }   // logged: a cut-off you didn't mean can be traced
     });
   };
   return {
