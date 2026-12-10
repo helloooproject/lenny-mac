@@ -630,7 +630,7 @@ const Side = (() => {
     const ears = await fetch('/api/ears').then(r => r.json()).catch(() => ({}));
     el.replaceChildren(h('h4', {}, 'Tune'), h('div', { class: 'trows' },
       line('Speaking pace', choice([['Slower', .75], ['Natural', .85], ['Faster', 1]], p.tts?.[who]?.speed ?? .85, v => post({ speed: v }))),
-      line('Answers', choice([['Anyone talking', 0], ['Only when called', 1]], p.nameOnly ? 1 : 0, v => post({ nameOnly: v }))),
+      line('Answers', choice([['Anyone talking', 0], ['Only when called', 1]], (p.nameOnly ?? true) ? 1 : 0, v => post({ nameOnly: v }))),
       line('Hearing', choice([['Keen', .35], ['Normal', .5], ['Strict', .8]], p.sens ?? .5, v => post({ sens: v }))),
       ears.key && line('Hearing with', choice([['Mac (free)', 0], ['ElevenLabs (uses credits)', 1]], ears.scribe ? 1 : 0, v => fetch('/api/ears', { method: 'POST', body: JSON.stringify({ scribe: !!v }) }))),
       line('Mic boost', choice([['Off', 1], ['Low', 1.6], ['Medium', 2.5], ['High', 4]], p.boost ?? 1.6, v => post({ boost: v }))),
@@ -679,7 +679,7 @@ const Side = (() => {
         'Click Menu at the top right, his name, or his picture for the menu. In the menu, the pencil by his name (top left) changes his face, name or voice. Hover a face at the bottom left and click Change: pick a voice, a face (Lenny or Leela), a name, or the project it works on.',
         'His voice is Jamie (Premium), Leela’s is Serena (Premium). If he sounds robotic, download them free: System Settings › Accessibility › Read & Speak › System Voice › ⓘ › Manage Voices. They show up in his list on their own.'),
       sec('Talking',
-        'Just talk. He listens while his window is open, and you don’t need to say his name.',
+        'Say his name to talk to him: other people in the room won’t set him off. Once you’re talking, keep going without it. To have him answer anyone, set Tune › Answers to Anyone talking.',
         'Or type: start typing anywhere. Enter sends, Esc closes.',
         'Drop a picture or a file on him. It sits on the right edge and goes with what you say next (“what’s wrong with this?”). Under it: “Waiting for you”, then “With Lenny” once he has it. Several files stack; click to flip through. × (or Esc) clears it. Say nothing and he takes a look and asks.',
         'Say “hang on” or “not talking to you” and he stays quiet until you say his name.'),
@@ -724,7 +724,7 @@ if (PANEL) {
 } else {
 /* ---------------- prefs: saved in this browser, survive reloads ---------------- */
 const VOICE_DEFAULT = { speed: .85, stability: .6, similarity: .75 };   // pace, and ElevenLabs voice settings
-const prefs = Object.assign({ boost: 1.6, voice: 1, vol: 4 / 7, quiet: 120, sens: .5, who: 'fred', tts: {} },
+const prefs = Object.assign({ boost: 1.6, voice: 1, vol: 4 / 7, quiet: 120, sens: .5, who: 'fred', tts: {}, nameOnly: true },
   JSON.parse(localStorage.getItem('lenny2') || '{}'));
 const save = () => localStorage.setItem('lenny2', JSON.stringify(prefs));
 const vs = () => Object.assign({}, VOICE_DEFAULT, prefs.tts[prefs.who]);
@@ -1805,7 +1805,8 @@ async function enter(auto = false) {
       : 'The microphone is blocked. Allow it in the address bar, then reload.', { hint: true });
     return;
   }
-  sub(`Just talk. ${$('entryName').textContent || 'He'}’s listening.`, { hint: true, hold: 6000 });
+  const nm = $('entryName').textContent || 'Lenny';
+  sub(prefs.nameOnly ? `Say “${nm}” to talk.` : `Just talk. ${nm}’s listening.`, { hint: true, hold: 6000 });
   voiceTip();
 }
 // a plain Mac voice sounds robotic: say once (first three launches) where the free better ones are
