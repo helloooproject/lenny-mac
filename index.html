@@ -153,7 +153,8 @@
   .work .menubtn{display:block;color:var(--y-dim);cursor:pointer}
   .work .menubtn:hover{color:var(--y)}
   body.menu .work .menubtn,body.still:not(.muted):not(.paused) .work .menubtn,body:not(:hover) .work .menubtn{display:none}
-  body.busy .work .cbadge,body.busy .work .stop{display:flex}
+  body.busy .work .menubtn,body[data-state=speaking] .work .menubtn{display:none}   /* Stop takes Menu's place; his name still opens the menu */
+  body.busy .work .cbadge,body.busy .work .stop,body[data-state=speaking] .work .stop{display:flex}   /* Stop shows while he talks too: a way to quiet him without saying a word */
   .cbadge{align-items:center;gap:6px}
   .cbadge svg{display:block}
   .cbadge [hidden]{display:none}
@@ -1137,7 +1138,7 @@ function dip(on) {
 function hush(ms = 300) {
   dipped = false;
   if (!speaking) return;
-  sayN++; speaking = false; sayDone?.(false);
+  sayN++; speaking = false; sayDone?.(false); sub('');   // cut off: his words go with his voice, never left hanging
   ramp(lennyGain, 0, ms / 1000); duck(false);
   setTimeout(() => { mouth.pause(); mouth.removeAttribute('src'); mouth.load(); }, ms + 20);
   setState('listening');
@@ -1177,7 +1178,7 @@ async function stopWork() {
   busyNow(false); $('cbadgeN').hidden = true; document.body.classList.remove('busy'); $('cbadge').classList.remove('busy');
   jot('lenny', 'Stopped.'); speak('Stopped.');
 }
-$('stopBtn').addEventListener('click', stopWork);
+$('stopBtn').addEventListener('click', () => document.body.classList.contains('busy') ? stopWork() : hush());   // just talking: he goes quiet, no "Stopped."
 // --- the reel: plain words for what he's doing, from his live tool steps ---
 let nowStep = '', doneReq = '', curReq = '', stepT = 0, tipT = 0, curThumbs = [];
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
@@ -1795,11 +1796,13 @@ $('room').addEventListener('click', e => {
   if (Date.now() - (window.__dragged || 0) < 400) return;   // that was the window being moved, not a click
   if (Date.now() - (window.__synth || 0) < 1500) return;   // the app's own start-up click (starts her face in Low Power Mode)
   if (!entered) return enter();
+  if (speaking) return hush();              // click him while he talks: he stops (works muted, when you can't say stop)
   document.body.classList.toggle('menu');   // click the picture: the menu (click again to put it away)
 });
 // Esc: close the second window, then the menu. Handled here (preventDefault) so macOS doesn't play its "can't do that" sound
 window.__esc = () => {
-  if (document.body.classList.contains('split')) closeLook();
+  if (speaking) hush();                     // Esc while he talks: he stops, muted or not
+  else if (document.body.classList.contains('split')) closeLook();
   else if (!wlog.hidden) closeLog();
   else if (sideOpen) closePanel();
   else document.body.classList.remove('menu');
