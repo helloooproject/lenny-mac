@@ -121,6 +121,7 @@
     opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s linear .25s}
   body.menu .ctrl{opacity:1;visibility:visible;transition:opacity .25s ease}
   .vol{display:flex;align-items:center;gap:8px}
+  .vol[hidden]{display:none}
   .vol .k{width:38px;text-align:right;color:var(--y-dim)}
   .dots{display:flex;gap:4px;align-items:center;padding:5px 0;margin:-5px 0;cursor:pointer;touch-action:none}
   .dots b{width:4px;height:4px;border-radius:50%;background:rgba(239,230,210,.22);flex:none}
@@ -433,7 +434,7 @@
 </div>
 <div class="br cs">
   <div class="ctrl" id="ctrl">
-    <div class="vol" id="volVoice"><span class="k">Voice</span><span class="dots" role="slider" aria-label="Voice volume" tabindex="0"></span></div>
+    <div class="vol" id="volVoice" hidden><span class="k">Voice</span><span class="dots" role="slider" aria-label="Voice volume" tabindex="0"></span></div>
     <div class="vol" id="volMusic"><span class="k">Music</span><span class="dots" role="slider" aria-label="Music volume" tabindex="0"></span></div>
     <div class="acts"><button id="missionBtn">Mission</button><button id="tuneBtn">Tune</button><button id="termBtn" title="His conversation in Claude Code, as a copy you can type into">Terminal</button><button id="helpBtn">Help</button></div>
   </div>
