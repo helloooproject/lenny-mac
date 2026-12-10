@@ -1803,12 +1803,14 @@ $('room').addEventListener('click', e => {
   if (Date.now() - (window.__dragged || 0) < 400) return;   // that was the window being moved, not a click
   if (Date.now() - (window.__synth || 0) < 1500) return;   // the app's own start-up click (starts her face in Low Power Mode)
   if (!entered) return enter();
+  if (document.body.classList.contains('menu')) return document.body.classList.remove('menu');   // menu open: the click only puts it away, he keeps talking
   if (speaking) return hush();              // click him while he talks: he stops (works muted, when you can't say stop)
   document.body.classList.toggle('menu');   // click the picture: the menu (click again to put it away)
 });
 // Esc: close the second window, then the menu. Handled here (preventDefault) so macOS doesn't play its "can't do that" sound
 window.__esc = () => {
-  if (speaking) hush();                     // Esc while he talks: he stops, muted or not
+  if (document.body.classList.contains('menu') && !sideOpen && wlog.hidden) document.body.classList.remove('menu');   // menu first: closing it never cuts him off
+  else if (speaking) hush();                // Esc while he talks: he stops, muted or not
   else if (document.body.classList.contains('split')) closeLook();
   else if (!wlog.hidden) closeLog();
   else if (sideOpen) closePanel();
