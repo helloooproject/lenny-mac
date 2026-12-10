@@ -1176,10 +1176,11 @@ let brainWorking = false;
 const STOP_SAID = /^(ok(ay)?,? )?(lenny,? )?(stop|stop (that|it|working)|never ?mind|cancel( that| it)?|forget it)[.!]*$/i;
 let stopGen = 0;   // bumped by Stop: any answer from before it is thrown away
 async function stopWork() {
-  stopGen++; hush(); held = ''; clearTimeout(heldT); pending = [];
+  stopGen++; hush(); held = ''; clearTimeout(heldT);   // the queue stays: Stop ends only this one, and the next starts (click a Next line to drop it)
+  const next = pending.length > 0;
   try { await fetch('/api/stop', { method: 'POST', body: '{}' }); } catch (e) {}
   busyNow(false); $('cbadgeN').hidden = true; document.body.classList.remove('busy'); $('cbadge').classList.remove('busy');
-  jot('lenny', 'Stopped.'); speak('Stopped.');
+  jot('lenny', 'Stopped.'); speak(next ? 'Stopped. On to the next one.' : 'Stopped.');
 }
 $('stopBtn').addEventListener('click', () => document.body.classList.contains('busy') ? stopWork() : hush());   // just talking: he goes quiet, no "Stopped."
 // --- the reel: plain words for what he's doing, from his live tool steps ---
