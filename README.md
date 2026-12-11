@@ -7,9 +7,6 @@ A face and a voice for Claude Code on your Mac: you talk to Lenny, and Claude Co
 
 ![Lenny's window: his face, listening, with his name and project at the bottom left and Mute and Hide at the bottom right](docs/screenshot.jpg)
 
-Lenny is a face and a voice for Claude Code on your Mac. He keeps you company and hands what you say to the Claude Code
-you already use. The work is Claude's. Lenny is how you talk to it.
-
 You're heads-down at your Mac all day. Switching to a terminal to check on Claude breaks your flow, and working
 alone is quiet. Lenny sits in the corner. You talk, he answers, and Claude Code does the work.
 
