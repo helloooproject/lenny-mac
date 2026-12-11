@@ -189,9 +189,13 @@
   #reel li.next{pointer-events:auto;cursor:pointer}   /* click a queued line to drop it: said to someone else, not to him */
   #reel li.next:hover{color:var(--y);text-decoration:line-through}
   body.mini #reel{display:none}
-  /* the big mark is the way into the work log now; the small one by Stop is gone */
-  #cbadge{display:none!important}
-  body.working #think{pointer-events:auto;cursor:pointer}
+  /* 12-11: the mark sits top right by Stop again (with the project count) and opens the work log; the big one over his head is gone.
+     What he's doing reads top left, where Done lands when he finishes. The menu owns the corners while it's open. */
+  #think{display:none}
+  #reel{position:fixed;z-index:17;top:10px;left:14px;right:130px;padding:0;align-items:flex-start}
+  #reel li.now{order:-1;font-size:12px}
+  body.menu #reel{display:none}
+  html.inapp body.working .tasks,html.inapp body.working .recap:not(.open){display:none}
   /* files dropped on him: one thick, clear water drop where you let go. Neutral, soft, gone in a second */
   #pond{position:fixed;inset:0;z-index:13;pointer-events:none;opacity:0;transition:opacity .35s ease;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
   body.pond #pond{opacity:1}
