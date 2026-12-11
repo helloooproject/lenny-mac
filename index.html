@@ -1196,9 +1196,11 @@ async function stopWork() {
   const next = pending.length > 0;
   try { await fetch('/api/stop', { method: 'POST', body: '{}' }); } catch (e) {}
   busyNow(false); $('cbadgeN').hidden = true; document.body.classList.remove('busy'); $('cbadge').classList.remove('busy');
-  jot('lenny', 'Stopped.'); speak(next ? 'Stopped. On to the next one.' : 'Stopped.');
+  quietScreen(); jot('lenny', 'Stopped.'); speak(next ? 'Stopped. On to the next one.' : 'Stopped.');
 }
-$('stopBtn').addEventListener('click', () => document.body.classList.contains('busy') ? stopWork() : hush());   // just talking: he goes quiet, no "Stopped."
+// Stop clears the screen too: your last line and the finished task fade out (the queue and the recap stay)
+function quietScreen() { clearTimeout(youT); $('you').classList.remove('on'); doneReq = ''; drawReel(); }
+$('stopBtn').addEventListener('click', () => document.body.classList.contains('busy') ? stopWork() : (hush(), quietScreen()));   // just talking: he goes quiet, no "Stopped."
 // --- the reel: plain words for what he's doing, from his live tool steps ---
 let nowStep = '', doneReq = '', curReq = '', stepT = 0, tipT = 0, curThumbs = [];
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
