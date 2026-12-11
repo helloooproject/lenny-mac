@@ -168,7 +168,7 @@
   .cbadge [hidden]{display:none}
   .cbadge.busy svg{animation:cspin 8s linear infinite}
   @keyframes cspin{to{transform:rotate(360deg)}}
-  .stop{align-items:center;gap:6px}
+  .stop{align-items:center;gap:6px;padding:8px 10px;margin:-8px -10px;cursor:pointer}   /* a bigger target than the word: easy to hit while he's talking */
   .stop i{width:8px;height:8px;background:var(--y);display:inline-block;border-radius:1px}
   body.paused #holo,body.paused .room video,body.muted #holo,body.muted .room video{filter:saturate(.15) brightness(.6)}   /* grey means one thing: he can't hear you (muted or paused). Working keeps his colour: busy, still listening */
   body.muted #holo{transition-duration:.7s}
@@ -1430,7 +1430,7 @@ async function askClaude(text, report = false) {
     acked = true; busyNow(true); const w = nextFill();
     speak(w).then(() => setState('thinking'));
   }, FILL_MS);
-  const t0 = Date.now(); let nextCheck = 20000, ci = 0;
+  const t0 = Date.now(); let nextCheck = 30000, ci = 0;   // first 'Still on it' at 30s: at 20s it often landed a second before the answer (12-11)
   const checkin = setInterval(() => {
     const el = Date.now() - t0;
     if (gen !== stopGen || !brainWorking || el < nextCheck || speaking || hearing || paused) return;
@@ -1957,7 +1957,7 @@ function tellApp() {
   }).filter(r => r[2] > 8 && r[3] > 8)];
   h.postMessage({ menu: document.body.classList.contains('menu'), rects });
 }
-new MutationObserver(tellApp).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+new MutationObserver(tellApp).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-state'] });   // data-state too: Stop appears when he starts talking, and must be clickable at once (not a window drag)
 addEventListener('resize', tellApp); setInterval(tellApp, 1000);
 // typing to him: any letter opens the field (or Return), Enter sends it straight to him, Esc / empty blur closes
 {
