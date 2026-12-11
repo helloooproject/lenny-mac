@@ -1823,6 +1823,15 @@ async function enter(auto = false) {
   const nm = $('entryName').textContent || 'Lenny';
   sub(prefs.nameOnly ? `Say “${nm}” to talk.` : `Just talk. ${nm}’s listening.`, { hint: true, hold: 6000 });
   voiceTip();
+  intro(nm);
+}
+// the very first launch only: he says who he is, how to get his attention, what he's for, and where help is
+function intro(nm) {
+  if (localStorage.getItem('lennyIntro')) return;
+  localStorage.setItem('lennyIntro', '1');
+  const line = `Hi, I'm ${nm}. ${prefs.nameOnly ? 'Say my name when you’re talking to me.' : 'Just talk to me.'} ` +
+    `I'm Claude Code, so ask me to do real stuff on your Mac. And if you're ever stuck, just ask me how I work.`;
+  setTimeout(() => { if (!speaking && !brainBusy) { jot('lenny', line); speak(line); } }, 1200);
 }
 // a plain Mac voice sounds robotic: say once (first three launches) where the free better ones are
 async function voiceTip() {
