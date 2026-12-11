@@ -5,7 +5,7 @@ A face and a voice for Claude Code on your Mac: you talk to Lenny, and Claude Co
 [![CI](https://img.shields.io/github/actions/workflow/status/helloooproject/lenny-mac/ci.yml?branch=main&label=CI)](https://github.com/helloooproject/lenny-mac/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/helloooproject/lenny-mac)](LICENSE)
 
-![Lenny's window: Lenny's face, his name and project at the bottom left, Mute and Hide at the bottom right](docs/screenshot.jpg)
+![Lenny's window: his face, listening, with his name and project at the bottom left and Mute and Hide at the bottom right](docs/screenshot.jpg)
 
 Lenny is a face and a voice for Claude Code on your Mac. He keeps you company and hands what you say to the Claude Code
 you already use. The work is Claude's. Lenny is how you talk to it.
@@ -54,9 +54,10 @@ It follows [CLAUDE.md](CLAUDE.md).
 ## Quick start
 
 1. Open Lenny (the installer does this the first time).
-2. Talk to him. Out of the box he answers when you say his name ("Lenny, what's on my calendar?"), so other people in
-   the room won't set him off, and once he's answered you can keep going without it. Rather just talk? Set
-   Tune › Answers to **Anyone talking** and every sentence goes to him.
+2. Talk to him and he answers out loud. Pick how he listens in Tune › Answers:
+   - **Anyone talking:** just talk. Every sentence goes to him. Best when it's only you.
+   - **Only when called** (on out of the box): he answers sentences with his name in them, so a busy room
+     won't set him off. Once he's answered you, keep talking without it.
 3. Ask for real work, like "tidy up the README in my website project". He says "On it." While Claude Code works, its mark turns
    over his head with the step it's on (click it to see every step), and he tells you when it's done. Say "stop" to drop it.
 4. Drop a picture or a file on him, then say what you want done with it. It goes to Claude Code with your next sentence.
