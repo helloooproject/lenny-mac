@@ -54,8 +54,9 @@ It follows [CLAUDE.md](CLAUDE.md).
 ## Quick start
 
 1. Open Lenny (the installer does this the first time).
-2. Say his name and talk: "Lenny, what's on my calendar?" He answers out loud, and while you're talking you can keep going
-   without his name. Other people in the room won't set him off. To have him answer anyone, use Tune › Answers.
+2. Talk to him. Out of the box he answers when you say his name ("Lenny, what's on my calendar?"), so other people in
+   the room won't set him off, and once he's answered you can keep going without it. Rather just talk? Set
+   Tune › Answers to **Anyone talking** and every sentence goes to him.
 3. Ask for real work, like "tidy up the README in my website project". He says "On it." While Claude Code works, its mark turns
    over his head with the step it's on (click it to see every step), and he tells you when it's done. Say "stop" to drop it.
 4. Drop a picture or a file on him, then say what you want done with it. It goes to Claude Code with your next sentence.
