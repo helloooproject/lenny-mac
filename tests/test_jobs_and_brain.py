@@ -125,7 +125,24 @@ class Brain(LennyTestCase):
     def test_work_is_announced_before_the_reply(self):
         lines = self.turn("please use a tool")
         self.assertEqual(lines[0], {"working": True})
-        self.assertEqual(lines[-1], {"reply": "You said: please use a tool"})
+        self.assertEqual(lines[-1]["reply"], "You said: please use a tool")
+        # real work leaves a written recap: what was asked, what he said, each step
+        recap = lines[-1]["recap"]
+        self.assertEqual((recap["task"], recap["said"]), ("please use a tool", "You said: please use a tool"))
+        self.assertTrue(recap["steps"])
+
+    def test_sentences_are_spoken_while_he_writes(self):
+        lines = self.turn("please talk in pieces")
+        says = [ln["say"] for ln in lines if "say" in ln]
+        self.assertEqual(says[0], "Here is the first sentence of it.")  # out before the answer is finished
+        self.assertEqual(
+            " ".join(says), "Here is the first sentence of it. And here is the second one, a bit longer. The end"
+        )
+        self.assertTrue(lines[-1]["streamed"])  # so the page doesn't say it twice
+
+    def test_silence_is_never_streamed(self):
+        lines = self.turn("silent pieces")
+        self.assertEqual(lines, [{"reply": ""}])
 
     def test_silence_means_no_reply(self):
         self.assertEqual(self.turn("this is not for you"), [{"reply": ""}])

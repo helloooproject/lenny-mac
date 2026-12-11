@@ -134,6 +134,21 @@ KEYTERMS = [
 ]
 LOCAL = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
+
+def keyterms():
+    """KEYTERMS plus every companion's name, so the ears know "Leela" is a word (it came out as "Leader")."""
+    try:
+        names = [c.get("name", "") for c in crew_list()]
+    except Exception:
+        names = []
+    out = list(KEYTERMS)
+    for n in ["Leela", *names]:
+        n = (n or "").strip()
+        if n and n.lower() not in [k.lower() for k in out]:
+            out.append(n)
+    return out
+
+
 # cost.log (gitignored): one line per paid ElevenLabs call, with the credits ElevenLabs reported for it.
 COST_LOG = ROOT / "cost.log"
 SAY_CACHE = ROOT / "cache" / "say"  # lines he has said before, replayed instead of made again (gitignored)
@@ -176,6 +191,9 @@ If a line clearly isn't meant for you (TV, song lyrics, a phone call, people tal
 means nothing, a half sentence that trails off), reply with exactly: (silence)
 Never send messages or emails, post, buy, or delete anything unless they said yes to that exact thing; ask out
 loud first. Never search the whole disk; if you don't know where a project lives, ask.
+BROWSER TABS AND WINDOWS: never move, close or rearrange tabs or windows with a looping script (AppleScript repeat/while):
+Chrome's move can leave the tab behind or add a blank one, and the loop runs away. Changing more than a few tabs at once
+counts as deleting: say what you'll do and ask first.
 DO IT, DON'T OFFER. When they ask for something, do it in this same turn: never answer with an offer ("I can pull
 that", "Want me to check?"). Only ask first for sending, posting, buying, deleting or deploying.
 NEVER HAND THEM A STEP YOU CAN DO. Open apps, settings, files and web pages yourself and click through them.
@@ -846,6 +864,55 @@ def brain_proc():
 
 BRAIN_EFFORT = os.environ.get("LENNY_BRAIN_EFFORT", "medium")
 BRAIN_DOWN = "Sorry, I can't reach my brain right now. Restart me, and if it keeps happening, check brain.err.log."
+
+
+def sentences_ready(buf, min_len=18):
+    """The finished sentences at the start of `buf`, ready to speak now: each ends in . ! ? or … followed by a space
+    (so 3.5 or a URL never splits). Very short ones wait to join the next, so "Hi." isn't its own clip."""
+    out, start, acc = [], 0, ""
+    for m in re.finditer(r"[.!?…]+[\"'”’)]*\s+", buf):
+        acc = buf[start : m.end()]
+        if len(acc.strip()) >= min_len:
+            out.append(acc)
+            start = m.end()
+            acc = ""
+    return out
+
+
+RECAPS = ROOT / "worklog" / "recaps.md"  # every recap, newest last: the written record of what he did
+
+
+def make_recap(task, said, steps):
+    """A written recap of finished work: what you asked, what he said, which files changed, each step.
+    Saved to worklog/recaps.md and returned for his window. None when no real work happened (just talk)."""
+    tools = [st["s"] for st in steps or [] if st.get("k") == "tool"]
+    if not tools or not (said or "").strip():
+        return None
+    while task.startswith("["):  # drop "[Said while you were busy:]" and similar wrappers
+        m = re.match(r"^\[[^\]]*\]\s*", task)
+        if not m:
+            break
+        task = task[m.end() :]
+    files = list(dict.fromkeys(t.split(": ", 1)[1] for t in tools if t.startswith("Edit: ")))
+    r = {
+        "at": time.strftime("%Y-%m-%d %H:%M"),
+        "task": " ".join(task.split())[:300],
+        "said": said.strip(),
+        "files": files,
+        "steps": tools[-30:],
+    }
+    try:
+        RECAPS.parent.mkdir(parents=True, exist_ok=True)
+        with _append(RECAPS) as f:
+            f.write(f"## {r['at']}  {r['task'] or '(job)'}\n\n{r['said']}\n\n")
+            if files:
+                f.write("Changed: " + ", ".join(files) + "\n\n")
+            f.write("".join(f"- {t}\n" for t in r["steps"]) + "\n")
+    except Exception:
+        pass
+    return r
+
+
 NO_REPLY = (
     "That didn't go through. Say it again?"  # a turn that ended with no answer and no job: never leave them waiting
 )
@@ -855,11 +922,11 @@ WARM = (
 )
 
 
-def claude_brain(text, on_work=None, warm=False):
+def claude_brain(text, on_work=None, warm=False, on_say=None):
     """One turn, never silent on failure: if the brain can't run (won't start, crashes), the failure goes to
     hands.log and brain.err.log, and he says so out loud."""
     try:
-        return _claude_brain(text, on_work, warm)
+        return _claude_brain(text, on_work, warm, on_say)
     except Exception as e:
         import traceback
 
@@ -874,7 +941,7 @@ def claude_brain(text, on_work=None, warm=False):
         return "" if warm else BRAIN_DOWN
 
 
-def _claude_brain(text, on_work=None, warm=False):
+def _claude_brain(text, on_work=None, warm=False, on_say=None):
     """One turn. on_work() fires the moment Claude starts using a tool (real work), so Lenny can say
     "one moment" right then. Returns what Lenny says ('' = stay quiet)."""
     live = jobs_live()
@@ -891,6 +958,9 @@ def _claude_brain(text, on_work=None, warm=False):
         t0, reply, worked, got, jobbed, why = time.time(), "", False, False, False, ""
         steps = []
         _brain["steps"], _brain["turn"] = steps, {"since": t0, "warm": warm}
+        # speak as he writes: each finished sentence goes out the moment it exists, until he starts real work
+        # (then the final answer is spoken whole, as before). `said` is what already went out.
+        sbuf, said, live = "", "", bool(on_say) and not warm
         for attempt in (1, 2):  # if the kept process died before it took the line, start it again once
             pr = brain_proc()
             q = _brain["q"]
@@ -924,9 +994,26 @@ def _claude_brain(text, on_work=None, warm=False):
                 except ValueError:
                     continue
                 typ = ev.get("type")
-                if typ == "stream_event":  # partial: a tool call starting
+                if typ == "stream_event":  # partial: a tool call starting, or a piece of his answer
                     e = ev.get("event") or {}
                     block = e.get("content_block") or {}
+                    d = e.get("delta") or {}
+                    if live and not worked and e.get("type") == "content_block_delta" and d.get("type") == "text_delta":
+                        sbuf += d.get("text") or ""
+                        st = sbuf.lstrip()
+                        if not said and st.startswith("("):  # "(silence)" means say nothing: wait to see
+                            if ")" not in st:
+                                continue
+                            if st.lower().startswith("(silence"):
+                                live = False
+                                continue
+                        for chunk in sentences_ready(sbuf):
+                            out = re.sub(r"^(?:mm+|hmm+|mhm+)[.,!…]+\s*", "", chunk, flags=re.I) if not said else chunk
+                            if out.strip():
+                                on_say(out.strip())
+                            said += chunk
+                            sbuf = sbuf[len(chunk) :]
+                        continue
                     if (
                         e.get("type") == "content_block_start"
                         and block.get("type") == "tool_use"
@@ -980,6 +1067,20 @@ def _claude_brain(text, on_work=None, warm=False):
                 f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{round(time.time() - t0, 1)}s\tbrain:{_brain.get('name', '?')}"
                 f"{' warm' if warm else ''}\t{text[:200]}\t->\t{reply[:300]}\n"
             )
+        if live and said and reply:
+            # no work came after it: the rest of the answer goes out now, and the page won't say it twice
+            norm = lambda t: " ".join(t.split())  # noqa: E731
+            if not worked and norm(reply).startswith(norm(said).strip()):
+                rest = (
+                    reply[len(said) :].strip()
+                    if reply.startswith(said)
+                    else norm(reply)[len(norm(said).strip()) :].strip()
+                )
+                if rest:
+                    on_say(rest)
+                _brain["streamed"] = True
+        if worked and not warm and reply and not jobbed:  # a job writes its own recap when it ends
+            _brain["recap"] = make_recap(text, reply, steps)
     finally:
         _brain["turn"], _brain["ended"] = None, time.time()
         _brain_lock.release()
@@ -1266,6 +1367,7 @@ def _run_job(j):
                 j["status"], j["result"], j["end"], j["told"] = "stopped", "Stopped.", time.time(), True
             else:
                 j["status"], j["result"], j["end"] = "done", say, time.time()
+                j["recap"] = make_recap(j["task"], say, j.get("steps"))
         _pump_jobs()
 
 
@@ -1316,11 +1418,16 @@ def _hl_proc():
     import queue
 
     p = _hl["p"]
+    terms = keyterms()
+    if p is not None and p.poll() is None and _hl.get("terms") != terms:
+        p.kill()  # a companion was added or renamed: restart so the ears learn the new name
+        p.wait()
     if p is None or p.poll() is not None:
         if not HEAR_LOCAL.exists():
             raise RuntimeError("hear-local isn't built")
+        _hl["terms"] = terms
         p = _hl["p"] = subprocess.Popen(
-            [str(HEAR_LOCAL), *KEYTERMS],
+            [str(HEAR_LOCAL), *terms],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -1427,7 +1534,7 @@ def hear_scribe(audio):
     field("model_id", "scribe_v2")
     field("language_code", "en")
     field("tag_audio_events", "false")
-    for k in KEYTERMS:
+    for k in keyterms():
         field("keyterms", k)
     parts.append(
         f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="you.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()
@@ -1472,10 +1579,14 @@ def say_stream(who, text, speed, stability, similarity, prev=""):
         ).encode(),
         headers={"xi-api-key": KEY, "content-type": "application/json"},
     )
-    try:
-        return urllib.request.urlopen(req, timeout=60)
-    except urllib.error.HTTPError as e:
-        raise RuntimeError(f"ElevenLabs said {e.code}: {e.read().decode(errors='replace')[:200]}") from e
+    for attempt in range(4):  # 429 = too many lines at once (the plan allows 5): wait a beat and try again
+        try:
+            return urllib.request.urlopen(req, timeout=60)
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and attempt < 3:
+                time.sleep(0.4 * (attempt + 1))
+                continue
+            raise RuntimeError(f"ElevenLabs said {e.code}: {e.read().decode(errors='replace')[:200]}") from e
 
 
 # His "chest": +4dB low shelf at 220Hz, baked into the mp3 here because WebKit (Lenny.app) plays the
@@ -1712,11 +1823,22 @@ class SayJob:
                     native_say(who, line, speed * (0.8 if good else 1)), 0 if good else pitch, "aiff", natural=good
                 )
             else:
+                t0 = time.time()
                 up = say_stream(who, line, speed, stability, similarity, prev)
+                t_el = time.time() - t0
                 log_cost("say", up.headers.get("character-cost"), f"{len(line)} chars, voice {who}")
                 up = pitch_shift(up, pitch)  # always: pitch (if any) + chest EQ
+            first = True
             while True:
                 chunk = up.read(4096)
+                if (
+                    first and chunk and not native_voice()
+                ):  # where the voice's time goes: ElevenLabs vs our sound filter
+                    print(
+                        f"[say timing] elevenlabs {t_el * 1000:.0f}ms, first sound out {(time.time() - t0) * 1000:.0f}ms, {len(line)} chars",
+                        flush=True,
+                    )
+                first = False
                 if not chunk:
                     break
                 with self.cond:
@@ -2090,7 +2212,10 @@ class H(SimpleHTTPRequestHandler):
                         j["told"] = True
                 return self.send_json(
                     {
-                        "done": [{"id": j["id"], "task": j["task"][:200], "result": j["result"]} for j in done],
+                        "done": [
+                            {"id": j["id"], "task": j["task"][:200], "result": j["result"], "recap": j.get("recap")}
+                            for j in done
+                        ],
                         "live": jobs_live(),
                     }
                 )
@@ -2180,10 +2305,41 @@ class H(SimpleHTTPRequestHandler):
                     except (BrokenPipeError, ConnectionResetError):
                         pass
 
+                _brain.pop("recap", None)
+                _brain.pop("streamed", None)
                 reply = claude_brain(
-                    (json.loads(raw).get("text") or "").strip()[:4000], lambda: line({"working": True})
+                    (json.loads(raw).get("text") or "").strip()[:4000],
+                    lambda: line({"working": True}),
+                    on_say=lambda t: line({"say": t}),
                 )
-                return line({"reply": reply})
+                rc = _brain.pop("recap", None)
+                extra = {"recap": rc} if rc else {}
+                if _brain.pop("streamed", False):
+                    extra["streamed"] = True  # already spoken sentence by sentence
+                return line({"reply": reply, **extra})
+            if self.path == "/api/notify":  # a Mac notification: the recap's first line, when his window is hidden
+                b = json.loads(raw or "{}")
+                subprocess.Popen(
+                    [
+                        "osascript",
+                        "-e",
+                        "on run a",
+                        "-e",
+                        "display notification (item 2 of a) with title (item 1 of a)",
+                        "-e",
+                        "end run",
+                        str(b.get("title") or "Lenny")[:60],
+                        str(b.get("text") or "")[:200],
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                return self.send_json({"ok": True})
+            if self.path == "/api/recaps":  # "All recaps": the written record, opened in TextEdit
+                RECAPS.parent.mkdir(parents=True, exist_ok=True)
+                RECAPS.touch()
+                subprocess.Popen(["open", "-e", str(RECAPS)])
+                return self.send_json({"ok": True})
             return self.send_error(404)
         except Exception as e:
             return self.send_json({"error": str(e)}, 502)

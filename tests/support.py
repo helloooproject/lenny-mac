@@ -68,6 +68,17 @@ if "--input-format" in sys.argv:
             emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "tools/job.sh 'x'"}}]}})
             emit({"type": "result", "result": ""})
             continue
+        if "talk in pieces" in text:  # streams its answer as text deltas, like the real CLI with partial messages
+            reply = "Here is the first sentence of it. And here is the second one, a bit longer. The end"
+            for i in range(0, len(reply), 7):
+                emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": reply[i:i + 7]}}})
+            emit({"type": "result", "result": reply})
+            continue
+        if "silent pieces" in text:
+            for bit in ["(sil", "ence)"]:
+                emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": bit}}})
+            emit({"type": "result", "result": "(silence)"})
+            continue
         if "not for you" in text:
             reply = "(silence)"
         elif "hum first" in text:

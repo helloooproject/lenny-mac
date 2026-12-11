@@ -39,7 +39,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         web.navigationDelegate = self
         web.setValue(false, forKey: "drawsBackground")               // no white flash before the page paints
 
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 356, height: 200),   // small: a little window that keeps you company
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 384, height: 242),   // small: a little window that keeps you company
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.titlebarAppearsTransparent = true
@@ -103,9 +103,23 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         // on top unless you turned it off (⌘T, View › Keep on Top, or Tune › Keep on top)
         let d = UserDefaults.standard
         setOnTop(d.object(forKey: "onTop") == nil || d.bool(forKey: "onTop"))
-        if UserDefaults.standard.string(forKey: "NSWindow Frame Lenny.small") == nil { window.center() }
+        // first launch: 384x242 in the bottom-right corner of the screen. After that, wherever you left him (saved on every move)
+        if UserDefaults.standard.string(forKey: "NSWindow Frame Lenny.small") == nil, let vis = NSScreen.main?.visibleFrame {
+            window.setFrame(NSRect(x: vis.maxX - 384 - 23, y: vis.minY + 20, width: 384, height: 242), display: true)
+        }
         if window.frame.width <= 240 || window.frame.height <= 135 {     // a badge-sized frame was saved: back to the normal size
-            window.setFrame(NSRect(x: window.frame.maxX - 356, y: window.frame.maxY - 200, width: 356, height: 200), display: true)
+            window.setFrame(NSRect(x: window.frame.maxX - 384, y: window.frame.maxY - 242, width: 384, height: 242), display: true)
+        }
+        // the red/yellow/green buttons show only while the mouse is over him (like Menu)
+        // (polled: a tracking area on the web view never fired, and CSS :hover sticks after the mouse leaves)
+        lights(false, animate: false)
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let me = self, me.window.isVisible else { return }
+            let at = NSEvent.mouseLocation, over = me.window.frame.contains(at)
+            if over != me.hovering { me.hovering = over; me.lights(over) }
+            else if me.window.standardWindowButton(.closeButton)?.isHidden == false { me.lights(over) }   // AppKit put them back: hide again
+            if over, at != me.lastMouse { me.web.evaluateJavaScript("window.__moved && window.__moved()", completionHandler: nil) }   // wakes his controls
+            me.lastMouse = at
         }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -119,6 +133,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
               let d = m.body as? [String: Any] else { return }
         // the second window: {panel: name | null} opens / closes it, {toMain: {...}} goes on to the main page
         if let top = d["onTop"] as? Bool { setOnTop(top); return }   // Tune › Keep on top
+        if let h = d["fit"] as? Double { panelBase.height = min(max(h.rounded(), 220), 640); placePanel(); return }   // a panel sized to its content (Tune)
         if d.keys.contains("panel") {
             if let name = d["panel"] as? String { openPanel(name) } else { closePanel() }
             return
@@ -139,7 +154,9 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     var sideWeb: WKWebView?
     func openPanel(_ name: String) {
         if mini { return }
-        let size = NSSize(width: 300, height: name == "tune" ? 380 : 400)
+        let isRecap = name.hasPrefix("recap")
+        let size = isRecap ? NSSize(width: 400, height: 460) : NSSize(width: 300, height: name == "tune" ? 500 : 400)
+        panelBase = size
         if side == nil {
             let cfg = WKWebViewConfiguration()
             cfg.userContentController.add(self, name: "lenny")
@@ -159,20 +176,28 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             side = s; sideWeb = w
         }
         guard let s = side, let w = sideWeb else { return }
-        s.setFrame(NSRect(origin: s.frame.origin, size: size), display: false)
         placePanel()
         w.load(URLRequest(url: URL(string: "http://localhost:\(port)/?panel=\(name)&top=\(window.level == .floating ? 1 : 0)")!))
         if s.parent == nil { window.addChildWindow(s, ordered: .above) }
+        s.backgroundColor = (isRecap || name == "tune" || name == "help") ? .white : NSColor(red: 0.051, green: 0.051, blue: 0.047, alpha: 1)   // the Done card is white
         s.level = window.level
         s.makeKeyAndOrderFront(nil)
     }
+    var panelBase = NSSize(width: 300, height: 400)   // the least a panel needs to show without scrolling
+    // The panel opens in the middle of the screen his window is on, at the size it needs
+    func lights(_ on: Bool, animate: Bool = true) {
+        let bs = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        web?.evaluateJavaScript("document.documentElement.classList.toggle('hover', \(on))", completionHandler: nil)   // the page's hover-only bits follow the same mouse
+        bs.forEach { $0.isHidden = true }   // no red/yellow/green at all: ⌘Q / ⌘W / the menu bar close him
+    }
+    var hovering = false
+    var lastMouse = NSPoint.zero
+
     func placePanel() {
         guard let s = side else { return }
-        let f = window.frame, w = s.frame.width, h = s.frame.height
-        let vis = (window.screen ?? NSScreen.main)?.visibleFrame ?? f
-        let x = f.maxX + 8 + w <= vis.maxX ? f.maxX + 8 : f.minX - 8 - w
-        let y = min(max(f.maxY - h, vis.minY), vis.maxY - h)
-        s.setFrameOrigin(NSPoint(x: x, y: y))
+        let vis = (window.screen ?? NSScreen.main)?.visibleFrame ?? window.frame
+        let w = panelBase.width, h = panelBase.height
+        s.setFrame(NSRect(x: (vis.midX - w / 2).rounded(), y: (vis.midY - h / 2).rounded(), width: w, height: h), display: true)
     }
     func closePanel() {
         guard let s = side else { return }
@@ -193,7 +218,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         guard on != mini else { return }
         if on { closePanel() }
         mini = on
-        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(b)?.isHidden = on }
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(b)?.isHidden = true }   // hidden either way (no window buttons)
         window.setFrameAutosaveName(on ? "" : "Lenny.small")    // the badge size is never saved as his window size
         // the badge has no window frame at all (a titled window always draws a thin border line)
         window.styleMask = on ? [.borderless, .fullSizeContentView]
@@ -271,7 +296,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         }
     }
     func ping(_ done: @escaping (Bool) -> Void) {
-        var r = URLRequest(url: url.appendingPathComponent("api/voice")); r.timeoutInterval = 1
+        var r = URLRequest(url: url.appendingPathComponent("control.json")); r.timeoutInterval = 1   // instant; api/voice scans every Mac voice first (~1s), which timed this out at boot = a black window
         URLSession.shared.dataTask(with: r) { _, resp, _ in
             DispatchQueue.main.async { done((resp as? HTTPURLResponse)?.statusCode == 200) }
         }.resume()

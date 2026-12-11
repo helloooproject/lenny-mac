@@ -52,7 +52,7 @@
   /* the gradient: soft on hover and for state rows, taller with the menu open */
   .shade{position:fixed;left:0;right:0;bottom:0;height:30%;z-index:14;pointer-events:none;opacity:0;transition:opacity .35s ease,height .35s ease;
     background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.6))}
-  body:hover .shade,body.muted .shade,body.paused .shade,body.busy .shade,body.cap .shade{opacity:1}
+  :is(html:not(.inapp) body:hover,html.inapp.hover body) .shade,body.muted .shade,body.paused .shade,body.busy .shade,body.cap .shade{opacity:1}
   body.cap .shade{height:50%;background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.65) 50%,rgba(0,0,0,.85))}
   body.menu .shade{opacity:1;height:42%;background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.55) 55%,rgba(0,0,0,.78))}
 
@@ -65,6 +65,8 @@
   .who:hover .pen{color:var(--y)}
   .who .meta{font-size:11px;color:var(--y-dim);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   body.menu .who{opacity:1;pointer-events:auto;transition:opacity .25s ease}
+  html.inapp .who{top:12px}   /* no window buttons in the app any more, so no 38px gap for them */
+  html.inapp body.menu .tasks,html.inapp body.menu .recap:not(.open){display:none}   /* menu open: the name owns that corner */
   body.named:not(.menu) .who{opacity:1;transition:opacity .25s ease}
   body.menu .who:hover .name{opacity:.75}
   @media (max-width:420px){ .who{max-width:108px} }
@@ -73,7 +75,7 @@
   .bl{position:fixed;left:14px;bottom:12px;z-index:16;display:flex;align-items:flex-end}
   .entry,.stateword{position:absolute;left:0;bottom:0}
   .entry{display:flex;align-items:center;gap:9px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .3s ease}
-  body:hover:not(.menu):not(.muted):not(.paused) .entry{opacity:1;pointer-events:auto}
+  :is(html:not(.inapp) body:hover,html.inapp.hover body):not(.menu):not(.muted):not(.paused) .entry{opacity:1;pointer-events:auto}
   .entry .ent{display:flex;align-items:center;gap:5px}
   .stateword{display:none}
   body.muted:not(.menu) .stateword,body.paused:not(.menu) .stateword{display:block}
@@ -120,6 +122,7 @@
   .ctrl{position:absolute;right:0;bottom:0;display:flex;flex-direction:column;align-items:flex-end;gap:7px;white-space:nowrap;
     opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s linear .25s}
   body.menu .ctrl{opacity:1;visibility:visible;transition:opacity .25s ease}
+  body.menu .ctrl{bottom:26px}   /* menu open: Tune/Terminal/Help sit above the mic + minimize row, never on it */
   .vol{display:flex;align-items:center;gap:8px}
   .vol[hidden]{display:none}
   .vol .k{width:38px;text-align:right;color:var(--y-dim)}
@@ -132,12 +135,13 @@
   .vol.active .dots b{width:5px;height:5px}
   .vol.active .dots b.grab{width:8px;height:8px}
   .acts{display:flex;gap:12px;margin-top:3px}
+  @media (max-width:520px){.acts{flex-direction:column;align-items:flex-end;gap:10px}body.menu .ctrl{position:fixed;right:14px;top:50%;bottom:auto;transform:translateY(-50%)}}   /* small window: Tune / Terminal / Help stack, centred on the right edge */   /* small window: Tune / Terminal / Help stack at the right, clear of the faces */
   .row{display:flex;align-items:center;gap:12px}
   .row{transition:opacity .25s ease}
-  body.menu .row{opacity:0;pointer-events:none}
+  /* mic + minimize stay while the menu is open ; Tune/Terminal/Help stack above them */
   .row > *{display:none}
   #volMusic{display:none}   /* no music */
-  body:hover:not(.paused) #muteBtn,body:hover:not(.paused) #musicBtn,body.muted:not(.paused) #muteBtn,body.muted:not(.paused) #musicBtn,body:hover:not(.paused) #hideBtn,body.paused #resumeBtn{display:block}
+  :is(html:not(.inapp) body:hover,html.inapp.hover body):not(.paused) #muteBtn,:is(html:not(.inapp) body:hover,html.inapp.hover body):not(.paused) #musicBtn,body.muted:not(.paused) #muteBtn,body.muted:not(.paused) #musicBtn,:is(html:not(.inapp) body:hover,html.inapp.hover body):not(.paused) #hideBtn,body.paused #resumeBtn{display:block}
   /* small window: Mute / Music / Hide become icons so they never crowd his name */
   @media (max-height: 420px), (max-width: 420px){
     .row button{font-size:0;width:16px;height:16px;padding:0}
@@ -152,8 +156,11 @@
   .work{position:fixed;top:10px;right:14px;z-index:17;display:flex;align-items:center;gap:12px;font:12px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y)}
   .work > *{display:none}
   .work .menubtn{display:block;color:var(--y-dim);cursor:pointer}
+  /* every hover control fades in the same way (these switch display, so a transition can't do it) */
+  @keyframes hoverIn{from{opacity:0}}
+  .row > *,.work > *{animation:hoverIn .3s ease}
   .work .menubtn:hover{color:var(--y)}
-  body.menu .work .menubtn,body.still:not(.muted):not(.paused) .work .menubtn,body:not(:hover) .work .menubtn{display:none}
+  body.menu .work .menubtn,body.still:not(.muted):not(.paused) .work .menubtn,:is(html:not(.inapp) body:not(:hover),html.inapp:not(.hover) body) .work .menubtn{display:none}
   body.busy .work .menubtn,body[data-state=speaking] .work .menubtn{display:none}   /* Stop takes Menu's place; his name still opens the menu */
   body.busy .work .cbadge,body.busy .work .stop,body[data-state=speaking] .work .stop{display:flex}   /* Stop shows while he talks too: a way to quiet him without saying a word */
   .cbadge{align-items:center;gap:6px}
@@ -255,7 +262,7 @@
   .subs{position:fixed;left:0;right:0;bottom:6vh;z-index:15;display:flex;flex-direction:column;align-items:center;gap:0;pointer-events:none;padding:0 6vw;max-height:44vh;overflow:hidden;transition:opacity .3s ease}
   /* menu open: captions keep showing, lifted above the cast strip and volumes; hover: above the name/Mute row */
   .subs{transition:opacity .3s ease,bottom .3s ease}
-  body:hover .subs{bottom:calc(6vh + 22px)}
+  :is(html:not(.inapp) body:hover,html.inapp.hover body) .subs{bottom:calc(6vh + 22px)}
   body.menu .subs{bottom:calc(6vh + 64px)}
   body.menu .subs p{font-size:clamp(16px,1.6vw,24px)}
   .subs p{max-width:40ch;max-height:calc(3 * 1.3em);overflow:hidden;text-align:center;text-wrap:balance;font-size:clamp(22px,2.2vw,34px);line-height:1.3;color:#efe6d2;opacity:0;transition:opacity .45s ease}
@@ -277,7 +284,7 @@
   @media (max-height: 420px), (max-width: 420px){
     /* small window: full width, his line at most 2 lines, yours 1 line under it; never climbs over his face */
     .subs{bottom:8px;padding:0 14px;max-height:none;overflow:visible}
-    body:hover .subs{bottom:30px}
+    :is(html:not(.inapp) body:hover,html.inapp.hover body) .subs{bottom:30px}
     body.menu .subs{opacity:0}
     .subs p{font-size:13px;line-height:1.3;max-width:100%;max-height:none;text-shadow:0 1px 3px rgba(0,0,0,.9);
       display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
@@ -328,13 +335,31 @@
   /* ---------- the second window: New / Edit / Tune / Mission (its own native window in the app) ---------- */
   .side{position:fixed;top:12px;right:12px;z-index:30;width:300px;height:min(400px,calc(100vh - 24px));border-radius:10px;background:#0d0d0c;
     box-shadow:0 14px 36px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.4);padding:22px 22px 20px;display:flex;flex-direction:column;
-    font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y);font-size:12px;line-height:1;overflow:hidden}
+    font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y);font-size:12px;line-height:1;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+  .side > *{flex-shrink:0}   /* too tall for the window: it scrolls, nothing is squeezed or cut off */
   .side[hidden]{display:none}
   .side .x{position:absolute;top:10px;right:10px;width:32px;height:32px;font-size:22px;line-height:1;color:var(--y);opacity:.6;background:none;border:0;cursor:pointer}
   .side .x:hover{opacity:1}
   html.sidewin,html.sidewin body{background:#0d0d0c}
   html.sidewin body > :not(.side):not(script){display:none!important}
   html.sidewin .side{inset:0;width:auto;height:auto;border-radius:0;box-shadow:none;padding-top:30px}
+  /* the Done card: white, her face at the top */
+  html.sidewin.light,html.sidewin.light body,html.light .side{background:#fff;color:#1b130d}
+  html.light .side{padding:26px 24px 20px;--y:#1b130d;--y-dim:rgba(27,19,13,.5);--y-faint:rgba(27,19,13,.25)}   /* the panel's own colours, flipped for white */
+  html.light .side .x{color:rgba(27,19,13,.45)}
+  html.light .side .dim{color:rgba(27,19,13,.55)}
+  html.light .side .foot{border:0;margin:auto -24px -20px;padding:22px 24px 20px}
+  .rc-top{display:flex;align-items:center;gap:12px}
+  .rc-face{width:52px;height:52px;border-radius:50%;object-fit:cover;flex:none}
+  .rc-who{font:600 17px/1.2 "Helvetica Neue",Helvetica,Arial,sans-serif}
+  .rc-when{font-size:12px;color:rgba(27,19,13,.55);margin-top:3px}
+  .rc-body{margin-top:18px;overflow-y:auto;flex:1 1 auto;min-height:0;font-size:13px;line-height:1.5}   /* scrolls, so Done at the bottom is never pushed off */
+  .rc-body .rc-ask{color:rgba(27,19,13,.55);font-size:12px}
+  .rc-body .rc-said{margin-top:8px;font-size:14px}
+  .rc-body .rc-files{margin-top:10px;color:rgba(27,19,13,.55);font-size:12px}
+  .rc-body details{margin-top:12px;font-size:12px;color:rgba(27,19,13,.65)}
+  .rc-body summary{cursor:pointer}
+  .rc-body ol{margin:6px 0 0 18px}
   .side h4{font-size:13px;font-weight:500;line-height:1.2;display:flex;gap:6px;align-items:baseline}
   .side h4 span{font-size:11px;font-weight:400;color:var(--y-dim)}
   .side .stack{margin-top:26px;display:flex;flex-direction:column;gap:22px}
@@ -346,7 +371,7 @@
   .side select option{background:#1a1a1a;color:#efe6d2}
   .side .note2{font-size:11px;line-height:1.4;color:var(--y-dim);margin-top:7px}
   .side .err{font-size:11px;line-height:1.4;color:var(--y);margin-top:14px;min-height:15px}
-  .side .foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:12px;line-height:1}
+  .side .foot{position:sticky;bottom:-20px;margin:auto -22px -20px;padding:22px 22px 20px;background:inherit;display:flex;justify-content:space-between;align-items:center;font-size:12px;line-height:1}
   .side .foot .l{display:flex;gap:16px}
   .side button:disabled{color:var(--y-faint);cursor:default}
   .side .chars{display:flex;gap:26px;margin-top:4px}
@@ -359,7 +384,7 @@
   .side .face1{display:flex;align-items:center;gap:12px}
   .side .face1 .big{width:44px;height:44px;border-radius:0;overflow:hidden;display:block}
   .side .face1 .big img{width:100%;height:100%;object-fit:cover;display:block}
-  .side .trows{margin-top:26px;display:flex;flex-direction:column;gap:24px}
+  .side .trows{margin-top:22px;display:flex;flex-direction:column;gap:18px}
   .side .trows .k{font-size:11px;color:var(--y-dim);margin-bottom:9px}
   .side .opts{display:flex;gap:14px;flex-wrap:wrap;row-gap:8px}
   .side .opts button{color:var(--y-dim)}
@@ -368,8 +393,8 @@
   .side .para{margin-top:18px;font-size:13px;line-height:1.6}
   .side .para + .para{margin-top:12px}
   .side .para.hk{margin-top:22px;font-size:11px;color:var(--y-dim)}
-  .side .paras > .para.hk:first-child{margin-top:18px}
-  .side .paras{flex:1 1 auto;overflow:auto;min-height:0;margin-bottom:16px}
+  .side .paras > .para.hk:first-child{margin-top:4px}
+  .side .paras{flex:1 1 auto;overflow:auto;min-height:0;margin-bottom:16px;margin-top:16px}   /* gap under the title, so scrolled text stops short of it */
   .side .para{font-size:12.5px}
   .side textarea{flex:1;min-height:0;margin:18px 0 14px;width:100%;background:none;border:0;outline:0;resize:none;padding:0;
     font:12px/1.6 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y-dim)}
@@ -379,6 +404,49 @@
     border-radius:10px;background:rgba(13,13,12,.94);box-shadow:0 14px 36px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.4);
     padding:16px 18px 14px;font:11px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y);cursor:default}
   .wlog[hidden]{display:none}
+  /* the recap: after real work, what he did in writing. Big window: a card. Small: a one-line chip that opens it.
+     Badge: a dot on the badge, and the card is open when he's back. Hidden: a Mac notification. All of it: worklog/recaps.md */
+  .recap{position:fixed;top:34px;left:12px;z-index:18;width:min(340px,calc(100vw - 24px));max-height:min(62vh,520px);overflow-y:auto;
+    border-radius:10px;background:rgba(13,13,12,.94);box-shadow:0 14px 36px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.4);
+    padding:14px 18px 12px;font:11px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y);cursor:default}
+  .recap[hidden]{display:none}
+  /* in the app, Done is a word in the top-left corner (the window buttons' spot, which only shows on hover); click it for the card */
+  html.inapp .recap:not(.open){width:auto;padding:0;border-radius:0;background:none;box-shadow:none;top:10px;left:14px;overflow:visible;transition:left .18s ease}
+  html.inapp .recap:not(.open) .rc-chip{display:block}
+  html.inapp .recap:not(.open) .rc-full{display:none}
+  .tasks{display:none}
+  html.inapp .tasks{display:block;position:fixed;top:10px;left:14px;z-index:18;-webkit-appearance:none;appearance:none;background:none;border:0;padding:0;margin:0;
+    font:12px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y-dim);white-space:nowrap;cursor:default;left:14px;opacity:0;pointer-events:none;transition:opacity .3s ease}
+  html.inapp .tasks[hidden],body.mini .tasks{display:none}
+  html.inapp.hover .tasks{opacity:1;pointer-events:auto}   /* only with the mouse over him (.hover comes from the app: CSS :hover sticks after the mouse leaves) */
+  html.inapp .tasks.live{cursor:pointer}
+  html.inapp .tasks.live:hover{color:var(--y)}
+  .recap button{-webkit-appearance:none;appearance:none;background:none;border:0;padding:0;margin:0;cursor:pointer;font:inherit;color:inherit}
+  .recap .rc-hd{display:flex;align-items:baseline;gap:10px;font-size:12px;font-weight:500}
+  .recap .rc-hd .rc-st{font-weight:400;color:var(--y-dim);margin-right:auto}
+  .recap .rc-x{font-size:15px;line-height:1;color:var(--y-dim)}
+  .recap .rc-x:hover,.recap .rc-all:hover,.recap summary:hover{color:var(--y)}
+  .recap .rc-ask{color:var(--y-dim);margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .recap .rc-said{margin-top:8px;font-size:12px;line-height:1.45}
+  .recap .rc-files{margin-top:8px;color:var(--y-dim)}
+  .recap details{margin-top:8px;color:var(--y-dim)}
+  .recap summary{cursor:pointer;list-style:none}
+  .recap summary::-webkit-details-marker{display:none}
+  .recap ol{list-style:none;margin-top:5px;display:flex;flex-direction:column;gap:2px}
+  .recap .rc-all{margin-top:10px;color:var(--y-dim);text-decoration:underline;text-underline-offset:2px}
+  .recap .rc-chip{display:none;font:12px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--y-dim);white-space:nowrap}   /* same as Stop and Menu */
+  .recap .rc-chip:hover{color:var(--y)}
+  @media (max-width:520px),(max-height:330px){   /* small window: the chip, and the card only when you open it */
+    .recap:not(.open){width:auto;padding:0;border-radius:0;background:none;box-shadow:none;top:10px;left:80px;overflow:visible}   /* plain text by the window buttons, like Menu */
+    .recap:not(.open) .rc-chip{display:block}
+    .recap:not(.open) .rc-full{display:none}
+    .recap.open{inset:34px 8px 42px;width:auto;max-height:none}   /* leaves the bottom row (Mute, Hide) free */
+  }
+  #recapDot{position:fixed;top:7px;right:7px;width:11px;height:11px;border-radius:50%;background:#f0d96b;z-index:40;
+    box-shadow:0 0 0 2px rgba(0,0,0,.45);pointer-events:none}
+  #recapDot[hidden]{display:none}
+  body.mini #recapDot:not([hidden]){visibility:visible!important}
+  body:not(.mini) #recapDot{display:none}
   .wlog button{-webkit-appearance:none;appearance:none;background:none;border:0;padding:0;margin:0;cursor:pointer;font:inherit;color:inherit}
   .wlog .job + .job{margin-top:16px}
   .wlog .hd{display:flex;justify-content:space-between;gap:10px;font-size:12px;font-weight:500;line-height:1.2}
@@ -398,7 +466,7 @@
 </head>
 <body data-state="idle">
 <script>const MUSIC = false;   // no music (it crackled). Flip to bring it back.</script>
-<script>if (/[?&]panel=/.test(location.search)) document.documentElement.classList.add('sidewin')</script>
+<script>if (/[?&]panel=/.test(location.search)) document.documentElement.classList.add('sidewin'); if (window.__panels) document.documentElement.classList.add('inapp')</script>
 
 <div class="room" id="room" aria-label="Lenny's room. Say Lenny, or click, to talk.">
   <button id="miniMute" type="button" aria-pressed="false" aria-label="Mute microphone" title="Mute your mic"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="4.5" y="1" width="5" height="8" rx="2.5" fill="currentColor"/><path d="M2.5 6.5a4.5 4.5 0 0 0 9 0M7 11v2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><path class="sl" d="M2 2l10 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
@@ -437,7 +505,7 @@
   <div class="ctrl" id="ctrl">
     <div class="vol" id="volVoice" hidden><span class="k">Voice</span><span class="dots" role="slider" aria-label="Voice volume" tabindex="0"></span></div>
     <div class="vol" id="volMusic"><span class="k">Music</span><span class="dots" role="slider" aria-label="Music volume" tabindex="0"></span></div>
-    <div class="acts"><button id="missionBtn" hidden>Mission</button><button id="tuneBtn">Tune</button><button id="termBtn" title="Watch what he's doing, live, in Terminal">Terminal</button><button id="helpBtn">Help</button></div>
+    <div class="acts"><button id="missionBtn" hidden>Mission</button><button id="tuneBtn">Tune</button><button id="termBtn" title="Watch what he's doing, live, in Terminal">Terminal</button><button id="lastDoneBtn" hidden>Last done</button><button id="helpBtn">Help</button></div>
   </div>
   <div class="row">
     <button class="dim" id="muteBtn" aria-pressed="false" title="Mute your mic (M)">Mute mic</button>
@@ -457,6 +525,10 @@
 <aside class="side" id="side" hidden></aside>
 <!-- the work log: opens from the turning Claude mark -->
 <aside class="wlog" id="wlog" hidden aria-label="What Claude is doing"></aside>
+<aside class="recap" id="recap" hidden aria-label="What he did" aria-live="polite"></aside>
+<!-- top-left in the app: "No tasks" / "Working · 1 task" when there's no Done to show -->
+<button class="tasks" id="tasks" type="button">No tasks</button>
+<i id="recapDot" hidden></i>
 
 <script type="module">
 // page.log: the window's errors and mic/voice events reach the server, so "he stopped hearing me" can be diagnosed
@@ -476,7 +548,7 @@ plog('window opened');
     4. SPEAK: his reply is read aloud by a Mac voice (free) or an ElevenLabs voice (paid, with a key).
        (speak → /api/say)
 
-  Only when called (the default): a sentence reaches him when it has his name, or right after he's answered you
+  Always on: there's no wake word. Every sentence goes to him and he skips what isn't for him
   (TV, phone calls, you talking to someone else).
   Talking over him fades him out over 300ms; he's never hard-cut.
   Music: your own songs from music/ (/api/music) play underneath and turn down while he talks.
@@ -559,17 +631,18 @@ const Side = (() => {
   // fresh conversation there), name, voice and face, or close it
   async function edit(key) {
     const c = await api(); if (c.error) return fail(c.error);
-    const m = c.crew.find(x => x.key === (key || c.active)) || c.crew.find(x => x.key === c.active) || c.crew[0];
-    const folder = m.folder || m.key;
+    let m = c.crew.find(x => x.key === (key || c.active)) || c.crew.find(x => x.key === c.active) || c.crew[0];
+    let folder = m.folder || m.key;
     const proj = projSelect(c, folder);
     const note = h('p', { class: 'note2', hidden: true }, 'A new project starts a fresh conversation there.');
-    proj.onchange = () => { note.hidden = proj.value === folder; };
+    proj.onchange = () => { note.hidden = proj.value === folder; commit(); };
     const voice = h('select', { 'aria-label': 'Voice' }, Object.entries(c.voices || {}).map(([k, n]) => h('option', { value: k }, n)));
     if (![...voice.options].some(o => o.value === m.voice)) voice.append(h('option', { value: m.voice }, m.voice));
     voice.value = m.voice;
-    let voiceTouched = false; voice.onchange = () => { voiceTouched = true; };
+    let voiceTouched = false; voice.onchange = () => { voiceTouched = true; commit(); };
     const name = h('input', { type: 'text', 'aria-label': 'Name', maxlength: 24, value: m.name });
     let nameTouched = false; name.oninput = () => { nameTouched = true; title.firstChild.textContent = name.value.trim() || m.name; };
+    name.onchange = () => commit();   // a name applies when you press Return or leave the box
     const title = h('h4', {}, m.name, h('span', {}, 'Edit'));
     // Face: tapping one switches to that character, so the title and voice follow (unless the voice was picked by hand)
     let face = m.face, picked = null;
@@ -586,6 +659,7 @@ const Side = (() => {
           if (![...voice.options].some(o => o.value === v)) voice.append(h('option', { value: v }, v));
           voice.value = v;
         }
+        commit();
       } }, h('span', { class: 'big' }, h('img', { src: FACE_THUMB(ch.face), alt: '' })), ch.name);
       faces.append(b);
     }
@@ -596,28 +670,33 @@ const Side = (() => {
       const r = await api({ remove: m.key });
       if (r.error) err.textContent = r.error; else saved();
     }, 'faint') : null;
-    const go = btn('Save', async () => {
+    // no Save button: every change applies the moment you make it (one at a time, in order)
+    let chain = Promise.resolve();
+    const commit = () => (chain = chain.then(async () => {
       const e = { key: m.key };
       if (voiceTouched && (voice.value !== m.voice || picked)) e.voice = voice.value;
       if (proj.value !== folder) e.project = proj.value;
       if (nameTouched && name.value.trim() && name.value.trim() !== m.name) e.name = name.value.trim();
       if (picked && (face !== m.face || picked.name !== m.name)) e.face = face;   // also fixes an old Lenny-name-on-Leela-face mix
-      if (Object.keys(e).length === 1) return close();
-      go.disabled = true;
-      const r = await api({ edit: e });
-      go.disabled = false;
-      if (r.error) err.textContent = r.error; else saved();
-    });
+      if (Object.keys(e).length === 1) return;
+      const r = await api({ edit: e }).catch(x => ({ error: x.message }));
+      if (r.error) { err.textContent = r.error; return; }
+      err.textContent = '';
+      post({ crew: true });                              // the main window shows the change now
+      const now = (await api().catch(() => ({}))).crew?.find(x => x.key === m.key);
+      if (now) { m = now; folder = m.folder || m.key; picked = null; note.hidden = true; }
+    }));
     el.replaceChildren(title, h('div', { class: 'stack' },
       h('div', {}, h('div', { class: 'fl' }, 'Name'), name),
       h('div', {}, h('div', { class: 'fl' }, 'Works on'), proj, note),
       h('div', {}, h('div', { class: 'fl' }, 'Voice'), voice),
       h('div', {}, h('div', { class: 'fl' }, 'Face'), faces)),
-      err, foot(go, btn('Cancel', close, 'dim'), shut));
+      err, foot(btn('Done', close), shut));
   }
 
   // Tune: pace, hearing, mic boost, music. Each choice applies at once (the main window keeps the prefs)
   async function tune() {
+    document.documentElement.classList.add('light');   // same white card as Done
     const p = JSON.parse(localStorage.getItem('lenny2') || '{}'), who = p.who || 'fred';
     const near = (list, v) => list.reduce((a, b) => Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a)[1];
     const choice = (list, v0, onPick) => {
@@ -641,6 +720,9 @@ const Side = (() => {
         : [h('span', {}, 'Put your own songs in the music folder.')])),
       MUSIC && line('Music volume', choice([['Off', 0], ['Low', 2 / 7], ['Medium', 4 / 7], ['High', 6 / 7]], p.vol ?? 4 / 7, v => post({ vol: v })))),
       foot(btn('Hear him', () => post({ hear: true }), 'dim'), btn('Done', close)));
+    // the window fits what's in it (rows come and go: ElevenLabs key, music, the app's Keep on top)
+    const rows = el.querySelector('.trows'), ft = el.querySelector('.foot');
+    if (APP && rows && ft) APP.postMessage({ fit: Math.ceil(rows.getBoundingClientRect().bottom + 12 + ft.offsetHeight) });
   }
 
   // Mission: his brief. Edit opens his character in full (prompt.md); saving it applies from the next thing you say
@@ -671,7 +753,25 @@ const Side = (() => {
   }
 
   // Help: everything he does, in a few lines each. Only opens when asked (Menu › Help)
+  // Done: what he did, in its own white card in the middle of the screen (opened from the "Done ·" chip)
+  function recap(arg) {
+    let r = {}; try { r = JSON.parse(arg || '{}'); } catch (e) {}
+    document.documentElement.classList.add('light');
+    const me = window.__me || {}, face = me.face === 'woman' ? 'woman' : 'lenny';
+    const steps = r.steps || [], files = r.files || [];
+    el.replaceChildren(
+      h('div', { class: 'rc-top' }, h('img', { class: 'rc-face', src: FACE_THUMB(face), alt: '' }),
+        h('div', {}, h('div', { class: 'rc-who' }, me.name || (face === 'woman' ? 'Leela' : 'Lenny')), h('div', { class: 'rc-when' }, 'Done' + (r.at ? ' · ' + r.at.slice(11, 16) : '')))),
+      h('div', { class: 'rc-body' },
+        r.task && h('p', { class: 'rc-ask' }, r.task),
+        h('p', { class: 'rc-said' }, (r.said || '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim()),   // the main window already cleaned it; this drops any [tag] left
+        files.length && h('p', { class: 'rc-files' }, 'Changed: ' + files.join(', ')),
+        steps.length && h('details', {}, h('summary', {}, `${steps.length} step${steps.length > 1 ? 's' : ''}`), h('ol', {}, steps.map(t => h('li', {}, t))))),
+      foot(btn('All recaps', () => fetch('/api/recaps', { method: 'POST', body: '{}' }), 'dim'), btn('Done', close)));
+  }
+
   function help() {
+    document.documentElement.classList.add('light');   // same white card as Done
     const sec = (t, ...ps) => [h('p', { class: 'para hk' }, t), ...ps.map(x => h('p', { class: 'para' }, x))];
     el.replaceChildren(h('h4', {}, 'Help', h('span', {}, 'what he can do')), h('div', { class: 'paras' },
       sec('Stuck?',
@@ -683,7 +783,7 @@ const Side = (() => {
         'Say his name to talk to him: other people in the room won’t set him off. Once you’re talking, keep going without it. To have him answer anyone, set Tune › Answers to Anyone talking.',
         'Or type: start typing anywhere. Enter sends, Esc closes.',
         'Drop a picture or a file on him. It sits on the right edge and goes with what you say next (“what’s wrong with this?”). Under it: “Waiting for you”, then “With Lenny” once he has it. Several files stack; click to flip through. × (or Esc) clears it. Say nothing and he takes a look and asks.',
-        'Say “hang on” or “not talking to you” and he stays quiet until you say his name.'),
+        'Say “hang on” or “not talking to you” and he stays quiet until you say his name. When he lets something pass because it wasn’t for him, it goes grey and the screen says so.'),
       sec('Work',
         'Ask for real work and Claude Code does it, with your files, connectors and browser, then he tells you what it found or did. While he works the Claude mark turns over his head with what he’s doing right now under it; click it to see each step. On a long job he checks in.',
         'Keep talking while he works: what you ask shows under what he’s doing, faint, and he takes it as soon as he’s done. Say “stop” (or click Stop) to drop the job.',
@@ -694,7 +794,9 @@ const Side = (() => {
         'Mute mic (or M): he can’t hear you, and he goes grey so you can see it. Hide: he shrinks to the corner, with a mute button at the bottom right.',
         'He stays on top of other windows. Turn that off in Tune, or with ⌘T.',
         'Tune: how fast he talks, how keen his hearing is, mic boost, keep on top.',
-        'Mission: his character. Edit it to change how he talks.',
+        'His controls show when your mouse is over him. ⌘W or ⌘Q closes him.',
+        'After real work, Done shows at the top left: click it to see what he did and changed. Menu › Last done brings it back.',
+        'His character: ask him to change how he talks.',
         'After ten quiet minutes he dozes and the room dims. Talk to wake him.'),
       sec('What he keeps',
         'Everything stays on this Mac, in the Lenny folder: each day’s transcript in sessions, and everything he heard in heard.log. Claude Code keeps its usual history in ~/.claude/projects. Delete any of it anytime.',
@@ -707,7 +809,7 @@ const Side = (() => {
   const open = name => {
     el.hidden = false;
     const [nm, arg] = (name || '').split(/:(.*)/s);   // "edit:<key>" edits that one (plain "edit" = the one you're talking to)
-    ({ new: newOne, edit, tune, mission, help }[nm] || close)(arg);
+    ({ new: newOne, edit, tune, mission, help, recap }[nm] || close)(arg);
   };
   // easy to close: a × in the corner (added after each render), Esc, or a click anywhere outside it
   new MutationObserver(() => {
@@ -1065,21 +1167,73 @@ function isEcho(text) {
 }
 // strip any [stage directions] the model writes, so he doesn't read them aloud
 function clean(t) { return (t || '').replace(/\[[^\]]*\]\s*/g, '').trim(); }
+// His voice goes into the player chunk by chunk (MediaSource), so it plays from the first piece that arrives.
+// Given a plain URL instead, WebKit sat on the stream for 1-2s before playing (measured: ElevenLabs 0.6s, sound at 2-3s).
+// OFF: in the app it stalled mid-line (~20 'waiting' pauses in 2 min, 12-10). Back to the plain player until it pre-buffers.
+const MSE = false && !!(window.MediaSource && MediaSource.isTypeSupported('audio/mpeg'));
+let mouthURL = '', mouthFinal = !MSE;
+function mouthPlay(url, my) {
+  if (mouthURL) { URL.revokeObjectURL(mouthURL); mouthURL = ''; }
+  if (!MSE) { mouth.src = url; return; }
+  mouthFinal = false;
+  const ms = new MediaSource();
+  mouth.src = mouthURL = URL.createObjectURL(ms);
+  ms.addEventListener('sourceopen', async () => {
+    const end = err => { try { if (ms.readyState === 'open') err ? ms.endOfStream(err) : ms.endOfStream(); } catch (e) {} };
+    let sb;
+    try { sb = ms.addSourceBuffer('audio/mpeg'); sb.mode = 'sequence'; }
+    catch (e) { plog('voice: chunk player refused, using the plain one'); mouthFinal = true; mouth.src = url; mouth.play().catch(() => {}); return; }
+    const idle = () => sb.updating ? new Promise(f => sb.addEventListener('updateend', f, { once: true })) : null;
+    try {
+      const r = await fetch(url);
+      if (!r.ok || !r.body) return end('network');   // -> mouth.onerror: the words show instead
+      const rd = r.body.getReader();
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (my !== sayN) { rd.cancel().catch(() => {}); return; }   // cut off: stop pulling
+        if (done) break;
+        await idle(); sb.appendBuffer(value);
+      }
+      await idle(); end(); if (my === sayN) mouthFinal = true;   // the real length is known now, so onended fires
+    } catch (e) { plog('voice stream broke: ' + e); end('network'); }
+  }, { once: true });
+}
+// her voice pausing mid-line (audio arriving slower than she speaks): logged, to see if it happens
+mouth.addEventListener('waiting', () => { if (speaking) plog('voice paused mid-line, waiting for audio'); });
 // SPEAK. Streams his reply from /api/say into the `mouth` player.
 // `sayN` numbers each line, so a reply that arrives after you've talked over him is ignored.
 const REPEAT = /^(?:(?:sorry|what|huh|wait|lenny|leela)[,.!?]?\s+)*(?:(?:can|could|would) you\s+)?(?:repeat(?: that| it| yourself)?|say (?:that|it) again|say again|come again|what did you (?:just )?say|pardon(?: me)?|one more time)(?: please)?[.?!]*$/i;
-let lastReply = '';   // his last real answer (not "One moment."), for "say that again"
+let lastReply = '', hushAt = 0, replySpoken = false;
+// resolves once he's not mid-line (a stall line finishes before the real answer starts)
+setTimeout(() => plog('voice player: ' + (MSE ? 'chunked' : 'plain')), 3000);
+// boot: how long until her face is actually moving (a black window at start = this number)
+$('idle').addEventListener('playing', () => {
+  plog(`boot: face moving ${Math.round(performance.now())}ms after the page started`);
+}, { once: true });
+const quiet = () => new Promise(r => { const t = setInterval(() => { if (!speaking) { clearInterval(t); r(true); } }, 50); });
+// the voice request for a line. The server keys it on the words and voice settings only (not prev), so ordering a
+// line early and playing it later is one generation, one charge.
+function sayQuery(text, prev) {
+  const v = vs();
+  return new URLSearchParams({ who: prefs.who, text, prev, pitch: -1.5, speed: v.speed, stability: v.stability, similarity: v.similarity });
+}
+// order a sentence's voice now, so it's ready when the one before it ends (no gap between sentences)
+const preSay = (text, prev) => { const t = clean(text); if (t) fetch('/api/say?' + sayQuery(t, prev)).then(r => r.arrayBuffer()).catch(() => {}); };
+// how long each step of a reply takes, into page.log: you stop → text → asked → first words back → first sound
+let tm = {};
+const tmLog = () => { const d = (a, b) => tm[a] && tm[b] ? tm[b] - tm[a] : '?';
+  plog(`timing: pause 700 + text ${d('end', 'text')} + to brain ${d('text', 'ask')} + thinking ${d('ask', 'first')} + voice ${d('first', 'sound')} = ${tm.sound - tm.end + 700}ms after you stopped`); tm = {}; };   // his last real answer (not "One moment."), for "say that again"
 function speak(text) {
   text = clean(text);
   if (!text) return Promise.resolve();
   if (text.length > 25) lastReply = text;
   sayDone?.(false);                              // a newer line replaces one still playing
-  const my = ++sayN, v = vs();
-  const q = new URLSearchParams({ who: prefs.who, text, prev: lastSaid, pitch: -1.5, speed: v.speed, stability: v.stability, similarity: v.similarity });
+  const my = ++sayN;
+  const q = sayQuery(text, lastSaid);
   lastSaid = text;
   saidRecent.push({ t: Date.now(), w: words(text) }); saidRecent = saidRecent.filter(x => Date.now() - x.t < 30000);
   graph();
-  mouth.src = '/api/say?' + q;
+  mouthPlay('/api/say?' + q, my);
   speaking = true; dipped = false; setState('thinking');
   return new Promise(fin => {
     let over = false;
@@ -1087,6 +1241,7 @@ function speak(text) {
     const cut = () => done(false); sayDone = cut;
     mouth.onplaying = () => {
       if (my !== sayN) return;
+      if (tm.first && !tm.sound) { tm.sound = Date.now(); tmLog(); }
       setState('speaking');
       duck(true);
       follow(text, my);
@@ -1136,7 +1291,8 @@ function follow(text, my) {
   let shown = -1;
   const tick = () => {
     if (my !== sayN) return;
-    const d = isFinite(mouth.duration) && mouth.duration > 0 ? mouth.duration : n / 13;
+    // the chunk player only knows its length once the last chunk is in (before that, duration = what arrived so far)
+    const d = mouthFinal && isFinite(mouth.duration) && mouth.duration > 0 ? mouth.duration : Math.max(n / 13, mouth.currentTime + .5);
     const at = (mouth.currentTime / d) * n;
     let i = 0; while (i + 1 < parts.length && starts[i + 1] <= at) i++;
     if (i !== shown) { shown = i; sub(parts[i]); }
@@ -1154,7 +1310,7 @@ function dip(on) {
 }
 /* talking over him: he trails off, never clicks */
 function hush(ms = 300) {
-  dipped = false;
+  dipped = false; hushAt = Date.now();   // sentences still queued from this answer are dropped too
   if (!speaking) return;
   plog('cut off mid-line by: ' + (new Error().stack || '').split('\n')[2]?.trim());
   sayN++; speaking = false; sayDone?.(false); sub('');   // cut off: his words go with his voice, never left hanging
@@ -1174,7 +1330,16 @@ function jot(who, text) {
 const MOMENT = ['One moment.', 'One sec.', 'Let me see.', 'Hang on.'];
 // a person makes a little sound when a question takes a beat: if his answer isn't back in FILL_MS, he says one.
 // Fast answers (most are ~1s) never get one, so it doesn't turn into a tic.
-const FILL = ['One sec.', 'Let me see.'], FILL_MS = 3000;
+// 40 of them, dealt like cards (no repeats until the deck is used up), so it never sounds like a loop
+const FILL = ['One sec.', 'Let me see.', 'Hmm, okay.', 'Okay, let me look.', 'Give me a sec.', 'Let me think.', 'Hang on.',
+  'Mm, one second.', 'Right, let me check.', 'Okay, hold on.', 'Let me look into that.', 'Hmm, let me see.', 'Okay, give me a moment.',
+  'Sure, one sec.', 'Let me think about that.', 'Okay, checking.', 'Good question, hang on.', 'Hmm, one sec.', 'Alright, let me see.',
+  'Oh, okay. One sec.', 'Let me pull that up.', 'Mm, let me think.', 'Okay, bear with me.', 'Hang on a second.', 'Let me figure that out.',
+  'Okay, on it.', 'Hmm. Give me a second.', 'One moment.', 'Let me check on that.', 'Okay, let me think.', 'Sure, let me look.',
+  'Ooh, okay. Hang on.', 'Right. One sec.', 'Let me have a look.', 'Okay, just a sec.', 'Hmm, good one.', 'Let me work that out.',
+  'Alright, one second.', 'Okay, let me see here.', 'Mm, hang on.'], FILL_MS = 1000;
+let fillDeck = [];
+const nextFill = () => { if (!fillDeck.length) fillDeck = [...FILL].sort(() => Math.random() - .5); return fillDeck.pop(); };
 // a long job: he checks in now and then (first at ~20s, then every ~40s) so a quiet stretch never looks broken
 const CHECKIN = ['Still on it.', 'Still working on it.', 'Bear with me, still going.'];
 // pre-make every short line in his current voice, so they play the instant they're needed (cached forever after)
@@ -1182,8 +1347,11 @@ let warmed = '';
 function warmLines() {
   const v = vs(), key = prefs.who + v.speed;
   if (warmed === key) return; warmed = key;
-  for (const t of [...FILL, ...MOMENT, ...CHECKIN, 'Still on that. One sec.', 'Got it.'])
-    fetch('/api/say?' + new URLSearchParams({ who: prefs.who, text: t, pitch: -1.5, speed: v.speed, stability: v.stability, similarity: v.similarity })).then(r => r.arrayBuffer()).catch(() => {});
+  // two at a time, in the background: ElevenLabs refuses more than 5 at once, and her real lines need those slots
+  const todo = [...new Set([...FILL, ...MOMENT, ...CHECKIN, 'Still on that. One sec.', 'Got it.'])];
+  const one = async () => { for (let t; (t = todo.shift());) { if (brainBusy || speaking) await new Promise(r => setTimeout(r, 3000));
+    await fetch('/api/say?' + new URLSearchParams({ who: prefs.who, text: t, pitch: -1.5, speed: v.speed, stability: v.stability, similarity: v.similarity })).then(r => r.arrayBuffer()).catch(() => {}); } };
+  one(); one();
 }
 setTimeout(warmLines, 4000); setInterval(warmLines, 30000);
 // he said "one sec" / "let me see": show it. The Claude badge appears (without hovering) and spins until he answers.
@@ -1252,13 +1420,14 @@ function paintBusy() {
   if (brainWorking && !live) $('cbadge').title = 'Checking…';
 }
 async function askClaude(text, report = false) {
-  let reply = '', acked = false, answered = false; const gen = stopGen;
+  let reply = '', acked = false, answered = false, streamed = false, spokeAny = false, sayQ = Promise.resolve(true), prevSay = lastSaid; const gen = stopGen;
+  replySpoken = false;
   // the Claude badge + Stop show only once real work starts (a tool call, or the filler wait), not for every "hi"
   // no "Let me see." after a greeting or a few words: nothing to look up, it just sounds odd
   const chat = text.trim().split(/\s+/).length <= 4 || /^(hey|hi|hello|yo|morning|evening)\b/i.test(text.trim());
   const filler = (report || chat) ? 0 : setTimeout(() => {
     if (acked || speaking || hearing) return;
-    acked = true; busyNow(true); const w = FILL[Math.floor(Math.random() * FILL.length)];
+    acked = true; busyNow(true); const w = nextFill();
     speak(w).then(() => setState('thinking'));
   }, FILL_MS);
   const t0 = Date.now(); let nextCheck = 20000, ci = 0;
@@ -1273,6 +1442,7 @@ async function askClaude(text, report = false) {
   try {
     // the song that's on, so he knows what's playing if it comes up
     const now = !report && nowPlaying() ? `[Now playing: ${nowPlaying()}] ` : '';
+    if (tm.text && !tm.ask) tm.ask = Date.now();
     const r = await fetch('/api/claude', { method: 'POST', body: JSON.stringify({ text: now + text }), signal: ab.signal });
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
     for (;;) {
@@ -1287,7 +1457,16 @@ async function askClaude(text, report = false) {
           acked = true; busyNow(true); const w = MOMENT[Math.floor(Math.random() * MOMENT.length)];
           jot('lenny', w); speak(w).then(() => setState('thinking'));
         }
-        if ('reply' in m) { reply = m.reply || ''; answered = true; }
+        if ((m.say || 'reply' in m) && tm.ask && !tm.first) tm.first = Date.now();
+        if (m.say && gen === stopGen) {   // a finished sentence, spoken while he's still writing the rest
+          if (!acked) { acked = true; clearTimeout(filler); }
+          const t = m.say;
+          if (spokeAny) preSay(t, prevSay);   // the first one plays right away anyway
+          prevSay = clean(t);
+          sayQ = sayQ.then(ok => ok === false ? false : quiet()).then(ok => (ok === false || gen !== stopGen || hushAt > t0) ? false : (jot('lenny', clean(t)), speak(t)));
+          spokeAny = true;
+        }
+        if ('reply' in m) { reply = m.reply || ''; answered = true; streamed = !!m.streamed; if (m.recap) showRecap(m.recap); }
       }
     }
   } catch (e) { console.warn('[lenny] brain', e); }
@@ -1297,9 +1476,14 @@ async function askClaude(text, report = false) {
   if (!answered && gen === stopGen) reply = "That didn't go through. Say it again?";
   clearTimeout(filler);
   busyNow(false);
+  const heard = await sayQ;   // the sentences already on their way finish first
   if (acked) await new Promise(r => { const t = setInterval(() => { if (!speaking) { clearInterval(t); r(); } }, 100); });   // let "one moment" finish
+  if (spokeAny && (heard === false || hushAt > t0)) return '';   // you talked over him: he doesn't carry on
+  replySpoken = streamed;   // all of it already said, sentence by sentence
+  passed = answered && !reply.trim() && !spokeAny && gen === stopGen && hushAt <= t0;   // her own choice to stay quiet, not a stop
   return gen === stopGen ? reply.trim() : '';   // stopped meanwhile: say nothing
 }
+let passed = false;
 // he's one mind: while he's busy with something, what you say waits in `pending`, and goes to him as ONE
 // message when he's free (no queue of stale replies). He says so once, like a person mid-task would.
 let brainBusy = false, pending = [];
@@ -1456,15 +1640,65 @@ setInterval(async () => {
   const r = await fetch('/api/working', { method: 'POST', body: '{}' }).then(r => r.json()).catch(() => null);
   if (r && r.jobs) { lastWork = r; drawBadge(r.jobs); }
 }, 3000);
+// top-left: a Done waiting beats everything; otherwise what's running, or "No tasks"
+let liveJobs = 0;
+function paintTasks() {
+  const t = $('tasks'); if (!t) return;
+  t.hidden = !$('recap').hidden;
+  t.textContent = liveJobs ? `Working · ${liveJobs} task${liveJobs > 1 ? 's' : ''}` : 'No tasks';
+  t.classList.toggle('live', !!liveJobs);
+}
+$('tasks').onclick = e => { e.stopPropagation(); if (liveJobs) openLog(); };
 function drawBadge(js) {
   const live = js.filter(j => j.status === 'running' || j.status === 'queued');
   const projects = new Set(live.map(j => j.project || 'General'));
   $('cbadgeN').hidden = !projects.size;
+  liveJobs = live.length; paintTasks();
   $('cbadgeN').textContent = projects.size;
   $('cbadge').title = live.length ? live.map(j => `${j.project || 'General'}: ${j.task}`).join('\n') : 'Working';
   paintBusy();
 }
 // click the mark: the work log (each job's last steps, live), not the menu
+
+/* ---------------- the recap: what he did, in writing, so you never have to trust a voice ---------------- */
+const rcBox = $('recap'), rcDot = $('recapDot');
+const escH = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let lastRecap = null, rcHideT = 0;
+// the Done chip stays 15s on screen (counted from when he's in view), then Menu › Last done brings it back
+function rcHideLater() { clearTimeout(rcHideT); rcHideT = setTimeout(() => { if (!rcBox.classList.contains('open')) { rcBox.hidden = true; paintTasks(); } }, 15000); }
+function openRecap(r) {
+  if (!(APP && window.__panels)) { rcBox.hidden = false; rcBox.classList.add('open'); clearTimeout(rcHideT); paintTasks(); return; }
+  openPanel('recap:' + JSON.stringify({ ...r, said: clean(r.said) }));   // the card opens mid-screen; the corner goes back to the task line
+  rcBox.hidden = true; rcDot.hidden = true; paintTasks();
+}
+$('lastDoneBtn').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); if (lastRecap) openRecap(lastRecap); };
+function showRecap(r) {
+  if (!r || !r.said) return;
+  lastRecap = r; $('lastDoneBtn').hidden = false;
+  const n = r.files.length ? `${r.files.length} file${r.files.length > 1 ? 's' : ''} changed` : `${r.steps.length} step${r.steps.length > 1 ? 's' : ''}`;
+  rcBox.innerHTML = `<button class="rc-chip" aria-label="Show what he did">Done · ${n}</button>
+    <div class="rc-full"><div class="rc-hd"><span>Done</span><span class="rc-st">${escH(r.at.slice(11))}</span><button class="rc-x" aria-label="Close">×</button></div>
+    ${r.task ? `<p class="rc-ask">${escH(r.task)}</p>` : ''}
+    <p class="rc-said">${escH(clean(r.said))}</p>
+    ${r.files.length ? `<p class="rc-files">Changed: ${r.files.map(escH).join(', ')}</p>` : ''}
+    <details><summary>${r.steps.length} step${r.steps.length > 1 ? 's' : ''} ›</summary><ol>${r.steps.map(s => `<li>${escH(s)}</li>`).join('')}</ol></details>
+    <button class="rc-all">All recaps</button></div>`;
+  rcBox.classList.remove('open'); rcBox.hidden = false; paintTasks();
+  rcBox.querySelector('.rc-chip').onclick = () => openRecap(r);
+  rcBox.querySelector('.rc-x').onclick = () => { rcBox.hidden = true; rcDot.hidden = true; paintTasks(); };
+  rcBox.querySelector('.rc-all').onclick = () => fetch('/api/recaps', { method: 'POST', body: '{}' });
+  const away = document.body.classList.contains('mini') || document.hidden;
+  if (!away) rcHideLater();
+  if (away) {
+    rcDot.hidden = false;
+    fetch('/api/notify', { method: 'POST', body: JSON.stringify({ title: `${$('entryName').textContent || 'Lenny'}: done`, text: clean(r.said) }) }).catch(() => {});
+  }
+}
+rcBox.addEventListener('click', e => e.stopPropagation());
+// back from the badge with a recap waiting: the dot goes, and the card is open
+new MutationObserver(() => {
+  if (!document.body.classList.contains('mini') && !rcDot.hidden) { rcDot.hidden = true; rcHideLater(); if (!rcBox.hidden && !(APP && window.__panels)) rcBox.classList.add('open'); }   // in the app: just the Done chip; the card opens only when you click it
+}).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 const wlog = $('wlog');
 let wlogT = 0, lastWork = null;   // lastWork: the badge's newest /api/working answer, so the log opens filled
 function stepRow(st) {
@@ -1519,6 +1753,7 @@ addEventListener('pointerdown', e => { if (!wlog.hidden && !wlog.contains(e.targ
 setInterval(async () => {
   if (brainBusy || speaking || !entered || paused || Date.now() - lastHeard < 1500) return;
   const r = await fetch('/api/jobs', { method: 'POST', body: '{}' }).then(r => r.json()).catch(() => ({ done: [] }));
+  (r.done || []).forEach(j => showRecap(j.recap));
   if (r.done && r.done.length) ask(r.done.map(j => `[Job #${j.id} finished: ${j.result}]`).join(" "), { report: true });
 }, 4000);
 async function ask(text, { report = false } = {}) {
@@ -1551,7 +1786,16 @@ async function askOnce(text, { report = false } = {}) {
   if (!report) skips = reply ? 0 : skips + 1;
   if (skips >= 3 && !roomMode) { roomMode = true; console.log('[lenny] people are talking to each other: only his name wakes him now'); }
   let said = null;
-  if (reply) { jot('lenny', clean(reply)); said = await speak(reply); } else setState('listening');
+  if (reply && replySpoken) { lastReply = clean(reply); said = true; setState(awake() ? 'listening' : 'idle'); }
+  else if (reply) { jot('lenny', clean(reply)); said = await speak(reply); }
+  else {
+    setState('listening');
+    // she heard it and decided it wasn't for her: grey your line and say so on screen, never out loud (at most every 30s)
+    if (passed && !report) {
+      $('you').classList.add('aside');
+      if (Date.now() - nameHintAt > 30000) { nameHintAt = Date.now(); sub('Seems like you’re talking to someone else.', { hint: true, hold: 4000 }); }
+    }
+  }
   return said;
 }
 let lastHeard = 0, hearing = false, transcribing = 0;
@@ -1564,7 +1808,11 @@ const ASIDE = { test: t => ASIDE_ANY.test(t) || (ASIDE_SHORT.test(t) && t.trim()
 const WAKE_LENNY = /\b(lenny|lennie|leni|lenni|lenny's|lenin|benny|kenny|lainey|laney|vonnie|leny|linny)\b/i;
 const WAKE_LEELA = /\b(leela|lela|leila|lila|leelah|layla|lena|leah|lia|lea|delila|lela's|leela's)\b/i;
 // any of the crew's names wakes them (each Lenny can be renamed, so their own name counts too)
-const WAKE = { test: t => WAKE_LENNY.test(t) || WAKE_LEELA.test(t) ||
+// mishearings that are real words, so they only count as the FIRST word of a line
+// ("Leader, why is it..." = Leela; "team leader" mid-sentence wakes no one)
+const WAKE_FIRST = /^\W*(leader|leaders|leda|lida|leeda|lita|lenna|lenore)\b/i;
+const nearName = t => WAKE_FIRST.test(t || '');
+const WAKE = { test: t => WAKE_LENNY.test(t) || WAKE_LEELA.test(t) || nearName(t) ||
   (crew?.crew || []).some(m => m.name && new RegExp('\\b' + m.name.replace(/[^a-z]/gi, '') + '\\b', 'i').test(t)) };
 let ears = null, entered = false, paused = false;
 const awake = () => entered && !paused;   // always on: every sentence goes to him, he decides
@@ -1648,6 +1896,7 @@ async function heard(blob) {
   return heardText(text);
 }
 async function heardText(text) {
+  if (tm.end && !tm.text) tm.text = Date.now();
   if (paused || muted) return;   // muted: nothing you say reaches him, even a sentence that was mid-flight
   if (dropped.length) roomMode = false;   // you just handed him something: what you say next is for him
   text = (text || '').trim();
@@ -1681,13 +1930,18 @@ async function heardText(text) {
   held = held ? held + ' ' + text : text;
   clearTimeout(heldT);
   // even a finished sentence waits a beat (people pause mid-thought); a half one waits longer
-  const wait = unfinished(held) ? HOLD_MS : SETTLE_MS;
+  // smart turn-taking: a clear question goes almost at once; a half thought still waits for the rest
+  const wait = unfinished(held) ? HOLD_MS : asking(held) ? ASK_MS : SETTLE_MS;
   const tick = () => { heldT = setTimeout(() => (hearing || transcribing) ? tick() : sendHeld(), wait); };
   tick();
 }
 let held = '', heldT = 0;
 const HOLD_MS = 2200;
-const SETTLE_MS = 1300;
+const SETTLE_MS = 1300;   // back to 1300 (12-11): 1000 split 'draft a post… unless you think otherwise' into separate messages
+const ASK_MS = 250;   // a finished question: no reason to wait
+// a question in shape: ends in ?, or opens like one and is long enough to be whole (dictation often drops the ?)
+const asking = t => /\?\s*$/.test(t) ||
+  (/^(?:(?:hey|ok(?:ay)?|so|and|lenny|leela)[,.!]?\s+)*(what|what's|how|why|where|when|who|which|can you|could you|would you|will you|do you|did you|does|is|are|should)\b/i.test(t) && t.trim().split(/\s+/).length >= 4);
 const ACK = /^(ok(ay)?|k|yeah|yep|yup|cool|got it|sure|right|alright|all right|mm+|uh huh|nice|great|perfect|thanks|thank you|okay cool|ok cool)[.!]*$/i;
 const unfinished = t => /(\.\.\.|…|,|-|—)\s*$/.test(t) ||   // Mac dictation drops the final period, so a missing one means nothing
   /\b(and|or|but|so|for|to|the|a|an|of|with|about|like|because|that|um|uh|uhm|er|if|then|my|your|is|are|can|could|would)[.!?]?\s*$/i.test(t);
@@ -1698,7 +1952,7 @@ function tellApp() {
   const h = window.webkit?.messageHandlers?.lenny; if (!h) return;
   // the bottom strip holds the name, Mute · Hide, the Claude mark and Stop (they appear on hover, so the strip is
   // reserved whole); plus whatever else is clickable right now
-  const rects = [[0, innerHeight - 34, innerWidth, 34], ...[...document.querySelectorAll('.who, .bl, .br, .work, body.typing .type')].map(el => {
+  const rects = [[0, innerHeight - 34, innerWidth, 34], ...[...document.querySelectorAll('.who, .bl, .br, .work, body.typing .type, .recap:not([hidden])')].map(el => {
     const r = el.getBoundingClientRect(); return [r.left - 4, r.top - 4, r.width + 8, r.height + 8];
   }).filter(r => r[2] > 8 && r[3] > 8)];
   h.postMessage({ menu: document.body.classList.contains('menu'), rects });
@@ -1710,6 +1964,7 @@ addEventListener('resize', tellApp); setInterval(tellApp, 1000);
   const box = $('type');
   const open = () => { document.body.classList.add('typing'); box.focus(); };
   const close = () => { box.value = ''; document.body.classList.remove('typing'); box.blur(); };
+  window.__closeType = close;   // the app takes Esc before the page sees it, so __esc calls this
   addEventListener('keydown', e => {
     if (document.body.classList.contains('typing') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.body.classList.contains('menu')) return;
@@ -1749,6 +2004,7 @@ addEventListener('resize', tellApp); setInterval(tellApp, 1000);
   const still = () => document.body.classList.add('still');
   const moved = () => { document.body.classList.remove('still'); clearTimeout(stillT); stillT = setTimeout(still, 2500); };
   addEventListener('mousemove', moved, { passive: true });
+  window.__moved = moved;   // the app calls this as the mouse moves over him: a window that isn't in front gets no mousemove until you click
   document.documentElement.addEventListener('mouseleave', still);
   addEventListener('blur', still);
   moved();
@@ -1758,7 +2014,7 @@ window.__lenny = { heard, heardText, ask, speak, hush, jot, busyNow, setMuted: o
 // voice up before the detector hears it, so you don't have to raise your voice
 let micRaw, micCtx;                                   // kept so Pause can switch the mic fully off
 async function micStream() {
-  const raw = micRaw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, voiceIsolation: false } });
+  const raw = micRaw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: false } });
   raw.getAudioTracks().forEach(t => { t.onended = () => plog('mic track ended'); t.onmute = () => plog('mic muted by the system'); t.onunmute = () => plog('mic back'); });
   if (!(prefs.boost > 1)) return raw;
   const ctx = micCtx = new AudioContext(), src = ctx.createMediaStreamSource(raw), g = ctx.createGain(), out = ctx.createMediaStreamDestination();
@@ -1800,7 +2056,7 @@ async function openEars() {
     onSpeechStart: () => { hearing = true; lastHeard = Date.now(); live.start(); },
     onVADMisfire: () => { hearing = false; live.cancel(); dip(false); },
     onFrameProcessed: (probs, frame) => live.frame(frame),
-    onSpeechEnd: audio => { hearing = false; lastHeard = Date.now(); live.end(audio); },
+    onSpeechEnd: audio => { hearing = false; lastHeard = Date.now(); tm = { end: lastHeard }; live.end(audio); },
   });
   if (my !== earsGen || muted || paused) { e.destroy(); micRaw?.getTracks().forEach(t => t.stop()); micRaw = null; return; }
   ears = e; ears.start(); plog('ears on');
@@ -1856,6 +2112,7 @@ $('room').addEventListener('click', e => {
 });
 // Esc: close the second window, then the menu. Handled here (preventDefault) so macOS doesn't play its "can't do that" sound
 window.__esc = () => {
+  if (document.body.classList.contains('typing')) return window.__closeType?.();   // typing: Esc clears and closes the field, nothing else
   if (document.body.classList.contains('menu') && !sideOpen && wlog.hidden) document.body.classList.remove('menu');   // menu first: closing it never cuts him off
   else if (speaking) hush();                // Esc while he talks: he stops, muted or not
   else if (document.body.classList.contains('split')) closeLook();

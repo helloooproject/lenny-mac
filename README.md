@@ -56,7 +56,8 @@ It follows [CLAUDE.md](CLAUDE.md).
    - **Only when called** (on out of the box): he answers sentences with his name in them, so a busy room
      won't set him off. Once he's answered you, keep talking without it.
 3. Ask for real work, like "tidy up the README in my website project". He says "On it." While Claude Code works, its mark turns
-   over his head with the step it's on (click it to see every step), and he tells you when it's done. Say "stop" to drop it.
+   over his head with the step it's on (click it to see every step), and he tells you when it's done, with a written
+   recap (Done, top left). Say "stop" to drop it.
 4. Drop a picture or a file on him, then say what you want done with it. It goes to Claude Code with your next sentence.
 5. Click **Menu** at the top right of his window for everything else, including Help. He stays on top of your other windows; turn that off in Tune or with **⌘T**.
 
@@ -68,7 +69,7 @@ Everything lives in the Lenny folder. The settings files are gitignored, so `git
 
 | What | Where |
 | --- | --- |
-| His character | `prompt.md`. Edit it in his menu (Mission) or in any editor; he picks it up on the next turn. |
+| His character | `prompt.md`. Ask him to change it, or edit it in any editor; he picks it up on the next turn. |
 | Notes about you he reads every turn | `LENNY_CONTEXT.md` (optional; create it). |
 | His Mac voice | His menu, or `native-voice.txt` (one voice name from `say -v '?'`). |
 | A paid ElevenLabs voice | `ELEVENLABS_API_KEY` in `.env` (see below). The voices are listed in `voices.json`. |
@@ -121,7 +122,7 @@ they work on. Give each project its own. Up to three can be open at once.
 ## Be aware
 
 - **AI gets things wrong.** Lenny is a face on Claude Code, an AI. It can sound sure and be wrong, misread what you meant, or do the wrong thing well.
-- **He acts without asking.** Claude Code runs with permission to open apps, run commands and change files on your Mac. He's told to ask out loud before he sends, posts, buys or deletes anything. That's an instruction, not a guarantee.
+- **He acts without asking.** Claude Code runs with permission to open apps, run commands and change files on your Mac. He's told to ask out loud before he sends, posts, buys or deletes anything, or changes a lot of browser tabs at once. That's an instruction, not a guarantee.
 - **He mishears.** Speech recognition gets words wrong, and a TV or someone else in the room can sound like you.
 - **Check his work.** Read what he changes before you ship it. Keep your projects in git and backed up.
 - **It costs you.** Everything he does uses your Claude plan, about as much as typing the same things to Claude Code. We believe he adds little on top (a short note on who he is, which Claude caches, and one quiet warm-up when you open a project), but it's hard to measure exactly, so watch your usage the first few days. A paid voice bills your ElevenLabs account.
