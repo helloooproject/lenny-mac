@@ -193,7 +193,11 @@
      What he's doing reads top left, where Done lands when he finishes. The menu owns the corners while it's open. */
   #think{display:none}
   #reel{position:fixed;z-index:17;top:10px;left:14px;right:130px;padding:0;align-items:flex-start}
-  #reel li.now{order:-1;font-size:12px}
+  #reel li.now{order:-1;font-size:12px;counter-reset:s var(--s,0);text-shadow:none;filter:drop-shadow(0 1px 4px rgba(0,0,0,.8));
+    background:linear-gradient(90deg,var(--y) 0%,var(--y) 40%,#fff 50%,var(--y) 60%,var(--y) 100%) 0 0/300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 2.2s linear infinite}
+  #reel li.now::after{content:" · " counter(s) "s";color:rgba(239,230,210,.5);-webkit-text-fill-color:rgba(239,230,210,.5)}
+  @keyframes shim{from{background-position:100% 0}to{background-position:0 0}}
+  @media (prefers-reduced-motion:reduce){#reel li.now{animation:none}}
   body.menu #reel{display:none}
   html.inapp body.working .tasks,html.inapp body.working .recap:not(.open){display:none}
   /* files dropped on him: one thick, clear water drop where you let go. Neutral, soft, gone in a second */
@@ -254,7 +258,7 @@
   #reel .att > * + *{margin-left:-10px}
   @media (max-height:240px){#reel li.done,#reel li.next{display:none}}
   /* he took something you said for later: one quick nod of the mark */
-  #think.nod{animation:nod .5s cubic-bezier(.3,1.6,.5,1)!important}
+  #think.nod,#cbadge.nod{animation:nod .5s cubic-bezier(.3,1.6,.5,1)!important}
   @keyframes nod{0%{transform:scale(1)}40%{transform:scale(1.3)}100%{transform:scale(1)}}
   body.working #think{opacity:1;transform:scale(1);animation:breathe 3.2s ease-in-out infinite}
   body.working #think svg{animation:turn 24s linear infinite}
@@ -1334,14 +1338,8 @@ function jot(who, text) {
 const MOMENT = ['One moment.', 'One sec.', 'Let me see.', 'Hang on.'];
 // a person makes a little sound when a question takes a beat: if his answer isn't back in FILL_MS, he says one.
 // Fast answers (most are ~1s) never get one, so it doesn't turn into a tic.
-// 40 of them, dealt like cards (no repeats until the deck is used up), so it never sounds like a loop
-const FILL = ['One sec.', 'Let me see.', 'Hmm, okay.', 'Okay, let me look.', 'Give me a sec.', 'Let me think.', 'Hang on.',
-  'Mm, one second.', 'Right, let me check.', 'Okay, hold on.', 'Let me look into that.', 'Hmm, let me see.', 'Okay, give me a moment.',
-  'Sure, one sec.', 'Let me think about that.', 'Okay, checking.', 'Good question, hang on.', 'Hmm, one sec.', 'Alright, let me see.',
-  'Oh, okay. One sec.', 'Let me pull that up.', 'Mm, let me think.', 'Okay, bear with me.', 'Hang on a second.', 'Let me figure that out.',
-  'Okay, on it.', 'Hmm. Give me a second.', 'One moment.', 'Let me check on that.', 'Okay, let me think.', 'Sure, let me look.',
-  'Ooh, okay. Hang on.', 'Right. One sec.', 'Let me have a look.', 'Okay, just a sec.', 'Hmm, good one.', 'Let me work that out.',
-  'Alright, one second.', 'Okay, let me see here.', 'Mm, hang on.'], FILL_MS = 1000;
+// five plain ones (no 'Okay', 'Hmm', 'Ooh' in front), dealt like cards so the same one doesn't come twice in a row
+const FILL = ['One moment.', 'One sec.', 'Let me see.', 'Let me check.', 'Hang on.'], FILL_MS = 1000;
 let fillDeck = [];
 const nextFill = () => { if (!fillDeck.length) fillDeck = [...FILL].sort(() => Math.random() - .5); return fillDeck.pop(); };
 // a long job: he checks in now and then (first at ~20s, then every ~40s) so a quiet stretch never looks broken
@@ -1374,7 +1372,7 @@ async function stopWork() {
 function quietScreen() { clearTimeout(youT); $('you').classList.remove('on'); doneReq = ''; drawReel(); }
 $('stopBtn').addEventListener('click', () => document.body.classList.contains('busy') ? stopWork() : (hush(), quietScreen()));   // just talking: he goes quiet, no "Stopped."
 // --- the reel: plain words for what he's doing, from his live tool steps ---
-let nowStep = '', doneReq = '', curReq = '', stepT = 0, tipT = 0, curThumbs = [];
+let nowStep = '', doneReq = '', curReq = '', stepT = 0, tipT = 0, secT = 0, curThumbs = [];
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 function plain(st) {   // 'Edit: index.html' -> 'Writing index.html'
   const m = /^([^:]+):\s*(.*)$/.exec(st || ''); if (!m) return st === 'Updated its to-do list' ? 'Planning it out' : cap(st || '');
@@ -1407,8 +1405,10 @@ async function followSteps() {
 }
 function busyNow(on) {
   brainWorking = on; document.body.classList.toggle('working', on); paintBusy();
-  clearInterval(stepT); clearTimeout(tipT);
+  clearInterval(stepT); clearTimeout(tipT); clearInterval(secT);
   if (on) {
+    const w0 = Date.now(); $('reel').style.setProperty('--s', 0);
+    secT = setInterval(() => $('reel').style.setProperty('--s', Math.floor((Date.now() - w0) / 1000)), 1000);   // the seconds after the step: proof it's moving
     drawReel(); followSteps(); stepT = setInterval(followSteps, 1500);
     // once ever, out loud: how talking works while he's busy (taught by him, not by a label on screen)
     if (!localStorage.getItem('lennyBusyTip')) tipT = setTimeout(() => {
@@ -1764,9 +1764,10 @@ async function ask(text, { report = false } = {}) {
   if (brainBusy) {
     if (dropped.length) { const ds = dropped; dropped = []; clearTimeout(dropT); trayGone(); lookSent(); text = `[They dropped: ${ds.map(d => d.path).join(', ')}] ` + text; }
     pending.push(text);
-    // held for when he's done: marked Next, and the mark nods. Nothing said out loud, so the work isn't interrupted
+    // held for when he's done: marked Next, the mark nods, and he says he heard it (short, so the work isn't held up)
     drawReel();
-    const t = $('think'); t.classList.remove('nod'); void t.offsetWidth; t.classList.add('nod'); setTimeout(() => t.classList.remove('nod'), 520);
+    const t = $('cbadge'); t.classList.remove('nod'); void t.offsetWidth; t.classList.add('nod'); setTimeout(() => t.classList.remove('nod'), 520);
+    if (!report && !speaking) speak(pending.length === 1 ? 'Got it. That’s next.' : 'Got that too.');
     return false;
   }
   brainBusy = true; curReq = report ? '' : text;
@@ -1779,7 +1780,13 @@ async function ask(text, { report = false } = {}) {
   finally {
     brainBusy = false;
     // the next one rolls into the main slot; the one just finished sits above it, faint, until that's done too
-    if (pending.length) { doneReq = curReq; const more = pending.join(' … '); pending = []; setTimeout(() => ask(`[Said while you were busy:] ${more}`), 50); }
+    if (pending.length) {
+      doneReq = curReq; const was = said(curReq), all = pending; pending = [];
+      // what he was doing when they said it, and each line on its own: several are often separate questions, or a fix to an earlier one
+      const more = all.length === 1 ? `[Said while you were busy with "${was}":] ${all[0]}`
+        : `[Said while you were busy with "${was}", in order. Answer each briefly, in one reply; if a later one corrects or replaces an earlier one, go with the later:] ` + all.map((p, i) => `(${i + 1}) ${p}`).join(' ');
+      setTimeout(() => ask(more), 50);
+    }
     else doneReq = '';
   }
 }
