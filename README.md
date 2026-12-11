@@ -5,7 +5,7 @@ A face and a voice for Claude Code on your Mac: you talk to Lenny, and Claude Co
 [![CI](https://img.shields.io/github/actions/workflow/status/helloooproject/lenny-mac/ci.yml?branch=main&label=CI)](https://github.com/helloooproject/lenny-mac/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/helloooproject/lenny-mac)](LICENSE)
 
-![Lenny's window: Lenny's face, with "Just talk. Lenny's listening." underneath](docs/screenshot.jpg)
+![Lenny's window: Lenny's face, his name and project at the bottom left, Mute and Hide at the bottom right](docs/screenshot.jpg)
 
 Lenny is a face and a voice for Claude Code on your Mac. He keeps you company and hands what you say to the Claude Code
 you already use. The work is Claude's. Lenny is how you talk to it.
@@ -54,7 +54,8 @@ It follows [CLAUDE.md](CLAUDE.md).
 ## Quick start
 
 1. Open Lenny (the installer does this the first time).
-2. Just talk. He answers out loud.
+2. Say his name and talk: "Lenny, what's on my calendar?" He answers out loud, and while you're talking you can keep going
+   without his name. Other people in the room won't set him off. To have him answer anyone, use Tune › Answers.
 3. Ask for real work, like "tidy up the README in my website project". He says "On it." While Claude Code works, its mark turns
    over his head with the step it's on (click it to see every step), and he tells you when it's done. Say "stop" to drop it.
 4. Drop a picture or a file on him, then say what you want done with it. It goes to Claude Code with your next sentence.
@@ -169,7 +170,6 @@ tools/             build-app.sh + LennyApp.swift (the Mac app), speak.swift (his
                    hear-local/ (his free ears), thread.sh (project threads), reconnect.sh (fix a broken connector login)
 assets/            his face and video; vendor/ holds the voice detector
 tests/             unit tests (python3 -m unittest discover -s tests)
-website/           the site: index.html (the demo) and setup.html (setup)
 docs/              images for this README
 ```
 
