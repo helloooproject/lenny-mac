@@ -376,6 +376,7 @@
     padding:0 0 5px;min-height:18px;border:0;border-radius:0;outline:0;-webkit-appearance:none;appearance:none;cursor:pointer;
     background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23efe6d2' fill-opacity='.5'/%3E%3C/svg%3E") right 2px top 5px / 8px 5px no-repeat}
   .side input[type=text]{background:none;cursor:text}
+  .side .tnote{margin-top:-12px}.side .own{margin-top:-6px}.side .own[hidden]{display:none}.side .own input[type=text]{box-shadow:inset 0 -1px rgba(128,128,128,.35)}
   .side select option{background:#1a1a1a;color:#efe6d2}
   .side .note2{font-size:11px;line-height:1.4;color:var(--y-dim);margin-top:7px}
   .side .err{font-size:11px;line-height:1.4;color:var(--y);margin-top:14px;min-height:15px}
@@ -714,11 +715,19 @@ const Side = (() => {
       draw(); return row;
     };
     const line = (k, ...kids) => h('div', {}, h('div', { class: 'k' }, k), h('div', { class: 'opts' }, kids));
+    // My own: his thinking words, comma separated ("Fetching, Crunching, Mapping")
+    const own = h('div', { class: 'own' }, h('input', { type: 'text', maxlength: 300, 'aria-label': 'His thinking words, comma separated',
+      placeholder: 'Fetching, Crunching, Mapping', value: p.thinkWords || '', onchange: e => post({ thinkWords: e.target.value }) }));
+    own.hidden = (p.think ?? 0) !== 2;
+    const refit = () => { const r = el.querySelector('.trows'), f = el.querySelector('.foot'); if (APP && r && f) APP.postMessage({ fit: Math.ceil(r.getBoundingClientRect().bottom + 12 + f.offsetHeight) }); };
     const music = await fetch('/api/music').then(r => r.json()).catch(() => []);
     const ears = await fetch('/api/ears').then(r => r.json()).catch(() => ({}));
     el.replaceChildren(h('h4', {}, 'Tune'), h('div', { class: 'trows' },
       line('Speaking pace', choice([['Slower', .75], ['Natural', .85], ['Faster', 1]], p.tts?.[who]?.speed ?? .85, v => post({ speed: v }))),
-      line('Answers', choice([['Anyone talking', 0], ['Only when called', 1]], (p.nameOnly ?? true) ? 1 : 0, v => post({ nameOnly: v }))),
+      line('Answers', choice([['Anyone talking', 0], ['Only when called', 1]], (p.nameOnly ?? false) ? 1 : 0, v => post({ nameOnly: v }))),
+      line('While he thinks', choice([['Computer', 0], ['Human', 1], ['My own', 2]], p.think ?? 0, v => { post({ think: v }); own.hidden = v !== 2; refit(); })),
+      h('div', { class: 'note2 tnote' }, 'What he says while he fetches your answer, like “Fetching.” or “Mapping it out.”'),
+      own,
       line('Hearing', choice([['Keen', .35], ['Normal', .5], ['Strict', .8]], p.sens ?? .5, v => post({ sens: v }))),
       ears.key && line('Hearing with', choice([['Mac (free)', 0], ['ElevenLabs (uses credits)', 1]], ears.scribe ? 1 : 0, v => fetch('/api/ears', { method: 'POST', body: JSON.stringify({ scribe: !!v }) }))),
       line('Mic boost', choice([['Off', 1], ['Low', 1.6], ['Medium', 2.5], ['High', 4]], p.boost ?? 1.6, v => post({ boost: v }))),
@@ -729,8 +738,7 @@ const Side = (() => {
       MUSIC && line('Music volume', choice([['Off', 0], ['Low', 2 / 7], ['Medium', 4 / 7], ['High', 6 / 7]], p.vol ?? 4 / 7, v => post({ vol: v })))),
       foot(btn('Hear him', () => post({ hear: true }), 'dim'), btn('Done', close)));
     // the window fits what's in it (rows come and go: ElevenLabs key, music, the app's Keep on top)
-    const rows = el.querySelector('.trows'), ft = el.querySelector('.foot');
-    if (APP && rows && ft) APP.postMessage({ fit: Math.ceil(rows.getBoundingClientRect().bottom + 12 + ft.offsetHeight) });
+    refit();
   }
 
   // Mission: his brief. Edit opens his character in full (prompt.md); saving it applies from the next thing you say
@@ -788,7 +796,7 @@ const Side = (() => {
         'Click Menu at the top right, his name, or his picture for the menu. In the menu, the pencil by his name (top left) changes his face, name or voice. Hover a face at the bottom left and click Change: pick a voice, a face (Lenny or Leela), a name, or the project it works on.',
         'His voice is Jamie (Premium), Leela’s is Serena (Premium). If he sounds robotic, download them free: System Settings › Accessibility › Read & Speak › System Voice › ⓘ › Manage Voices. They show up in his list on their own.'),
       sec('Talking',
-        'Say his name to talk to him: other people in the room won’t set him off. Once you’re talking, keep going without it. To have him answer anyone, set Tune › Answers to Anyone talking.',
+        'Just talk. He hears everything and decides from what you say whether it’s meant for him, so talking to someone else won’t set him off. To have him answer only when you say his name, set Tune › Answers to Only when called.',
         'Or type: start typing anywhere. Enter sends, Esc closes.',
         'Drop a picture or a file on him. It sits on the right edge and goes with what you say next (“what’s wrong with this?”). Under it: “Waiting for you”, then “With Lenny” once he has it. Several files stack; click to flip through. × (or Esc) clears it. Say nothing and he takes a look and asks.',
         'Say “hang on” or “not talking to you” and he stays quiet until you say his name. When he lets something pass because it wasn’t for him, it goes grey and the screen says so.'),
@@ -835,7 +843,7 @@ if (PANEL) {
 } else {
 /* ---------------- prefs: saved in this browser, survive reloads ---------------- */
 const VOICE_DEFAULT = { speed: .85, stability: .6, similarity: .75 };   // pace, and ElevenLabs voice settings
-const prefs = Object.assign({ boost: 1.6, voice: 1, vol: 4 / 7, quiet: 120, sens: .5, who: 'fred', tts: {}, nameOnly: true },
+const prefs = Object.assign({ boost: 1.6, voice: 1, vol: 4 / 7, quiet: 120, sens: .5, who: 'fred', tts: {}, nameOnly: false },
   JSON.parse(localStorage.getItem('lenny2') || '{}'));
 const save = () => localStorage.setItem('lenny2', JSON.stringify(prefs));
 const vs = () => Object.assign({}, VOICE_DEFAULT, prefs.tts[prefs.who]);
@@ -1335,22 +1343,30 @@ function jot(who, text) {
 /* ---------------- his brain: Claude Code on this Mac ---------------- */
 // the moment Claude starts real work (a tool), he acknowledges like a person would, then answers when it's done.
 // A few short lines, cached by the server after their first use, so they play instantly.
-const MOMENT = ['One moment.', 'One sec.', 'Let me see.', 'Hang on.'];
+// What he says while he reaches for an answer. He's a computer and at peace with it, so by default he says what a
+// computer would ("Fetching."), not a person's "Hang on." Tune › While he thinks: Computer, Human, or your own words.
+const THINK = [
+  { fill: ['Looking it up.', 'Fetching.', 'Searching.', 'Checking.', 'Mapping it out.'], moment: ['Running it.', 'Working.', 'Processing.'],
+    checkin: ['Still running.', 'Still processing.', 'Still working.'], still: 'Still running', queued: ['Queued.', 'Queued that too.'] },
+  { fill: ['One moment.', 'One sec.', 'Let me see.', 'Let me check.', 'Hang on.'], moment: ['One moment.', 'One sec.', 'Let me see.', 'Hang on.'],
+    checkin: ['Still on it.', 'Still working on it.', 'Bear with me, still going.'], still: 'Still on it', queued: ['Got it. That’s next.', 'Got that too.'] },
+];
+const ownWords = () => (prefs.thinkWords || '').split(/[,\n]/).map(w => w.trim()).filter(Boolean).slice(0, 12).map(w => /[.!?…]$/.test(w) ? w : w + '.');
+const think = () => prefs.think === 2 && ownWords().length ? { ...THINK[0], fill: ownWords(), moment: ownWords() } : THINK[prefs.think === 1 ? 1 : 0];
 // a person makes a little sound when a question takes a beat: if his answer isn't back in FILL_MS, he says one.
 // Fast answers (most are ~1s) never get one, so it doesn't turn into a tic.
 // five plain ones (no 'Okay', 'Hmm', 'Ooh' in front), dealt like cards so the same one doesn't come twice in a row
-const FILL = ['One moment.', 'One sec.', 'Let me see.', 'Let me check.', 'Hang on.'], FILL_MS = 1000;
+const FILL_MS = 1000;
 let fillDeck = [];
-const nextFill = () => { if (!fillDeck.length) fillDeck = [...FILL].sort(() => Math.random() - .5); return fillDeck.pop(); };
+const nextFill = () => { if (!fillDeck.length) fillDeck = [...think().fill].sort(() => Math.random() - .5); return fillDeck.pop(); };
 // a long job: he checks in now and then (first at ~20s, then every ~40s) so a quiet stretch never looks broken
-const CHECKIN = ['Still on it.', 'Still working on it.', 'Bear with me, still going.'];
 // pre-make every short line in his current voice, so they play the instant they're needed (cached forever after)
 let warmed = '';
 function warmLines() {
-  const v = vs(), key = prefs.who + v.speed;
+  const v = vs(), key = prefs.who + v.speed + JSON.stringify(think());
   if (warmed === key) return; warmed = key;
   // two at a time, in the background: ElevenLabs refuses more than 5 at once, and her real lines need those slots
-  const todo = [...new Set([...FILL, ...MOMENT, ...CHECKIN, 'Still on that. One sec.', 'Got it.'])];
+  const t = think(), todo = [...new Set([...t.fill, ...t.moment, ...t.checkin, ...t.queued, 'Got it.'])];
   const one = async () => { for (let t; (t = todo.shift());) { if (brainBusy || speaking) await new Promise(r => setTimeout(r, 3000));
     await fetch('/api/say?' + new URLSearchParams({ who: prefs.who, text: t, pitch: -1.5, speed: v.speed, stability: v.stability, similarity: v.similarity })).then(r => r.arrayBuffer()).catch(() => {}); } };
   one(); one();
@@ -1439,7 +1455,7 @@ async function askClaude(text, report = false) {
     const el = Date.now() - t0;
     if (gen !== stopGen || !brainWorking || el < nextCheck || speaking || hearing || paused) return;
     nextCheck = el + 40000;
-    const w = nowStep && nowStep !== 'Thinking' ? `Still on it. ${nowStep}.` : CHECKIN[ci++ % CHECKIN.length];
+    const t = think(), w = nowStep && nowStep !== 'Thinking' ? `${t.still}. ${nowStep}.` : t.checkin[ci++ % t.checkin.length];
     speak(w).then(() => setState('thinking'));
   }, 1000);
   const ab = new AbortController(), abT = setTimeout(() => ab.abort(), 960000);
@@ -1458,7 +1474,7 @@ async function askClaude(text, report = false) {
         if (m.working) busyNow(true);
         if (m.working && !acked && !speaking) {
           if (gen !== stopGen) continue;
-          acked = true; busyNow(true); const w = MOMENT[Math.floor(Math.random() * MOMENT.length)];
+          acked = true; busyNow(true); const m = think().moment, w = m[Math.floor(Math.random() * m.length)];
           jot('lenny', w); speak(w).then(() => setState('thinking'));
         }
         if ((m.say || 'reply' in m) && tm.ask && !tm.first) tm.first = Date.now();
@@ -1632,6 +1648,7 @@ window.__fromPanel = msg => {
   if (msg.speed) { prefs.tts[prefs.who] = Object.assign(vs(), { speed: +msg.speed }); save(); warmLines(); }
   if (msg.hear) { graph(); ac.resume(); speak("I'm here. Take your time."); }
   if ('nameOnly' in msg) { prefs.nameOnly = !!msg.nameOnly; save(); roomMode = false; }
+  if ('think' in msg || 'thinkWords' in msg) { if ('think' in msg) prefs.think = +msg.think; if ('thinkWords' in msg) prefs.thinkWords = String(msg.thinkWords).slice(0, 300); save(); fillDeck = []; warmLines(); }
   if (msg.sens) { prefs.sens = +msg.sens; save(); ears?.setOptions({ positiveSpeechThreshold: prefs.sens, negativeSpeechThreshold: prefs.sens - .15 }); }
   if (msg.boost) { prefs.boost = +msg.boost; save(); if (ears) { closeEars(); openEars().catch(e => console.warn(e)); } }
   if (msg.vol != null) setVol(msg.vol);
@@ -1767,7 +1784,7 @@ async function ask(text, { report = false } = {}) {
     // held for when he's done: marked Next, the mark nods, and he says he heard it (short, so the work isn't held up)
     drawReel();
     const t = $('cbadge'); t.classList.remove('nod'); void t.offsetWidth; t.classList.add('nod'); setTimeout(() => t.classList.remove('nod'), 520);
-    if (!report && !speaking) speak(pending.length === 1 ? 'Got it. That’s next.' : 'Got that too.');
+    if (!report && !speaking) speak(think().queued[pending.length === 1 ? 0 : 1]);
     return false;
   }
   brainBusy = true; curReq = report ? '' : text;
@@ -2173,7 +2190,9 @@ $('muteBtn').onclick = () => setMuted(!muted);
 $('miniMute').addEventListener('click', e => { e.stopPropagation(); setMuted(!muted); });
 // the app's Mute Mic menu item and the badge's right-click menu (the badge can't take keys, so M doesn't reach it)
 window.__mute = () => setMuted(!muted); window.__isMuted = () => muted;
-addEventListener('keydown', e => { if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) setMuted(!muted); });
+// tell the app when a text field has focus, so its M-to-mute key leaves typing alone
+if (APP) for (const [ev, on] of [['focusin', true], ['focusout', false]]) addEventListener(ev, e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) APP.postMessage({ typing: on }); });
+addEventListener('keydown', e => { if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); setMuted(!muted); } });   // handled, so macOS doesn't play its error beep
 /* ---------------- pause: nothing listens, nothing is sent ---------------- */
 if ($('pauseBtn')) $('pauseBtn').onclick = () => {   // Pause was removed from the menu (Mute mic covers it)
   paused = !paused;

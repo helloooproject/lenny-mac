@@ -20,6 +20,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     // the page tells us where its own buttons sit in the drag strip (and when its menu is open), so those clicks reach it
     var noDrag: [NSRect] = []
     var menuOpen = false
+    var typing = false   // the page's type box (or another field) has focus: M is a letter then, not mute
     var downAt: NSPoint?
     var winAt = NSPoint.zero
     var dragging = false
@@ -61,7 +62,8 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                 if !me.mini && edge { me.downAt = nil; return e }
                 // the badge's mute button (bottom right, 30px) is the page's: let that click through untouched
                 me.badgeBtn = me.mini && pt.x > w - 46 && pt.y > h - 46
-                if me.badgeBtn { me.downAt = nil; return e }
+                // mute right here and swallow the click: passed to the page, the badge (never the key window) made macOS play its error beep
+                if me.badgeBtn { me.downAt = nil; me.web.evaluateJavaScript("window.__mute && window.__mute()", completionHandler: nil); return nil }
                 let free = me.mini || !(me.menuOpen || me.noDrag.contains(where: { $0.contains(pt) }))
                 me.downAt = free ? NSEvent.mouseLocation : nil
                 me.winAt = me.window.frame.origin; me.dragging = false
@@ -75,7 +77,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                 return me.mini ? nil : e
             default:   // up
                 defer { me.downAt = nil; me.dragging = false; me.badgeBtn = false }
-                if me.mini && me.badgeBtn { return e }
+                if me.mini && me.badgeBtn { return nil }
                 if me.mini {
                     if !me.dragging, me.downAt != nil {
                         me.fullFrame.origin = NSPoint(x: me.window.frame.maxX - me.fullFrame.width, y: me.window.frame.maxY - me.fullFrame.height)
@@ -92,7 +94,12 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         }
         // Esc goes to the page (close the form / menu) and is swallowed, so macOS never beeps at it
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard e.keyCode == 53, let me = self else { return e }
+            guard let me = self else { return e }
+            // M mutes whenever his window is in front, no click into it first (the page may not have keyboard focus)
+            if e.keyCode == 46, e.window === me.window, !me.typing, e.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                me.web.evaluateJavaScript("window.__mute && window.__mute()", completionHandler: nil); return nil
+            }
+            guard e.keyCode == 53 else { return e }
             if e.window === me.window { me.web.evaluateJavaScript("window.__esc && window.__esc()", completionHandler: nil); return nil }
             if let s = me.side, e.window === s { me.closePanel(); return nil }
             return e
@@ -143,6 +150,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             return
         }
         if m.webView !== web { return }
+        if let t = d["typing"] as? Bool { typing = t; return }
         if let mini = d["mini"] as? Bool { return setMini(mini) }
         menuOpen = d["menu"] as? Bool ?? false
         noDrag = (d["rects"] as? [[Double]] ?? []).compactMap { $0.count == 4 ? NSRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil }
