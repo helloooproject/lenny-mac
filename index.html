@@ -376,7 +376,11 @@
     padding:0 0 5px;min-height:18px;border:0;border-radius:0;outline:0;-webkit-appearance:none;appearance:none;cursor:pointer;
     background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23efe6d2' fill-opacity='.5'/%3E%3C/svg%3E") right 2px top 5px / 8px 5px no-repeat}
   .side input[type=text]{background:none;cursor:text}
-  .side .tnote{margin-top:-12px}.side .own{margin-top:-6px}.side .own[hidden]{display:none}.side .own input[type=text]{box-shadow:inset 0 -1px rgba(128,128,128,.35)}
+  .side .own{margin-top:-6px}
+  .side .trows .k .i{all:unset;display:inline-grid;place-items:center;width:13px;height:13px;margin-left:6px;border-radius:50%;background:rgba(0,0,0,.08);font:italic 600 9px/1 Georgia,serif;color:var(--y-dim);cursor:pointer;vertical-align:1px}
+  .side .trows .k .i:hover,.side .trows .k .i[aria-expanded=true]{background:rgba(0,0,0,.16);color:var(--y)}
+  .side .trows .tip{font-size:11px;line-height:1.45;color:var(--y-dim);margin:-4px 0 10px;max-width:46ch}
+  .side .trows .tip[hidden]{display:none}.side .own[hidden]{display:none}.side .own input[type=text]{box-shadow:inset 0 -1px rgba(128,128,128,.35)}
   .side select option{background:#1a1a1a;color:#efe6d2}
   .side .note2{font-size:11px;line-height:1.4;color:var(--y-dim);margin-top:7px}
   .side .err{font-size:11px;line-height:1.4;color:var(--y);margin-top:14px;min-height:15px}
@@ -514,7 +518,7 @@
   <div class="ctrl" id="ctrl">
     <div class="vol" id="volVoice" hidden><span class="k">Voice</span><span class="dots" role="slider" aria-label="Voice volume" tabindex="0"></span></div>
     <div class="vol" id="volMusic"><span class="k">Music</span><span class="dots" role="slider" aria-label="Music volume" tabindex="0"></span></div>
-    <div class="acts"><button id="missionBtn" hidden>Mission</button><button id="tuneBtn">Tune</button><button id="termBtn" title="Watch what he's doing, live, in Terminal">Terminal</button><button id="lastDoneBtn" hidden>Last done</button><button id="helpBtn">Help</button></div>
+    <div class="acts"><button id="missionBtn" hidden>Mission</button><button id="tuneBtn">Settings</button><button id="termBtn" title="Watch what he's doing, live, in Terminal">Terminal</button><button id="lastDoneBtn" hidden>Last done</button><button id="helpBtn">Help</button></div>
   </div>
   <div class="row">
     <button class="dim" id="muteBtn" aria-pressed="false" title="Mute your mic (M)">Mute mic</button>
@@ -714,7 +718,14 @@ const Side = (() => {
       const draw = () => row.replaceChildren(...list.map(([t, x]) => btn(t, () => { v = x; onPick(x); draw(); }, x === v ? 'on' : '')));
       draw(); return row;
     };
-    const line = (k, ...kids) => h('div', {}, h('div', { class: 'k' }, k), h('div', { class: 'opts' }, kids));
+    // a row; [label, tip]: an (i) by the label opens a plain explanation under it
+    const line = (k, ...kids) => {
+      if (!Array.isArray(k)) return h('div', {}, h('div', { class: 'k' }, k), h('div', { class: 'opts' }, kids));
+      const tip = h('div', { class: 'tip', hidden: true }, k[1]);
+      const i = h('button', { class: 'i', type: 'button', 'aria-label': 'What is ' + k[0] + '?', 'aria-expanded': 'false',
+        onclick: () => { tip.hidden = !tip.hidden; i.setAttribute('aria-expanded', String(!tip.hidden)); refit(); } }, 'i');
+      return h('div', {}, h('div', { class: 'k' }, k[0], i), tip, h('div', { class: 'opts' }, kids));
+    };
     // My own: his thinking words, comma separated ("Fetching, Crunching, Mapping")
     const own = h('div', { class: 'own' }, h('input', { type: 'text', maxlength: 300, 'aria-label': 'His thinking words, comma separated',
       placeholder: 'Fetching, Crunching, Mapping', value: p.thinkWords || '', onchange: e => post({ thinkWords: e.target.value }) }));
@@ -722,17 +733,18 @@ const Side = (() => {
     const refit = () => { const r = el.querySelector('.trows'), f = el.querySelector('.foot'); if (APP && r && f) APP.postMessage({ fit: Math.ceil(r.getBoundingClientRect().bottom + 12 + f.offsetHeight) }); };
     const music = await fetch('/api/music').then(r => r.json()).catch(() => []);
     const ears = await fetch('/api/ears').then(r => r.json()).catch(() => ({}));
-    el.replaceChildren(h('h4', {}, 'Tune'), h('div', { class: 'trows' },
-      line('Speaking pace', choice([['Slower', .75], ['Natural', .85], ['Faster', 1]], p.tts?.[who]?.speed ?? .85, v => post({ speed: v }))),
-      line('Answers', choice([['Anyone talking', 0], ['Only when called', 1]], (p.nameOnly ?? false) ? 1 : 0, v => post({ nameOnly: v }))),
-      line('While he thinks', choice([['Computer', 0], ['Human', 1], ['My own', 2]], p.think ?? 0, v => { post({ think: v }); own.hidden = v !== 2; refit(); })),
-      h('div', { class: 'note2 tnote' }, 'What he says while he fetches your answer, like “Fetching.” or “Mapping it out.”'),
+    el.replaceChildren(h('h4', {}, 'Settings'), h('div', { class: 'trows' },
+      line(['Speaking pace', 'How fast he talks.'], choice([['Slower', .75], ['Natural', .85], ['Faster', 1]], p.tts?.[who]?.speed ?? .85, v => post({ speed: v }))),
+      line(['Answers', 'Anyone talking: he hears everything and works out from what’s said whether it’s meant for him, so talking to someone else in the room won’t set him off. Only when called: he answers only when you say his name.'], choice([['Anyone talking', 0], ['Only when called', 1]], (p.nameOnly ?? false) ? 1 : 0, v => post({ nameOnly: v }))),
+      line(['While he thinks', 'The short words he says while he gets your answer, so you know he heard you and is on it. Ask for something while he’s busy and he says “Queued.” and does it next.'], h('select', { 'aria-label': 'What he says while he thinks', onchange: e => { const v = +e.target.value; post({ think: v }); own.hidden = v !== 2; refit(); } },
+        [[0, 'Fetching, Searching, Mapping…'], [3, 'Loading'], [4, 'Processing'], [5, 'Thinking'], [6, 'Computing'], [7, 'Running'], [8, 'Queued'], [9, 'Compiling'], [1, 'One moment, Hang on (human)'], [2, 'My own words']]
+          .map(([v, t]) => h('option', { value: v, selected: (p.think ?? 0) === v }, t)))),
       own,
-      line('Hearing', choice([['Keen', .35], ['Normal', .5], ['Strict', .8]], p.sens ?? .5, v => post({ sens: v }))),
-      ears.key && line('Hearing with', choice([['Mac (free)', 0], ['ElevenLabs (uses credits)', 1]], ears.scribe ? 1 : 0, v => fetch('/api/ears', { method: 'POST', body: JSON.stringify({ scribe: !!v }) }))),
-      line('Mic boost', choice([['Off', 1], ['Low', 1.6], ['Medium', 2.5], ['High', 4]], p.boost ?? 1.6, v => post({ boost: v }))),
-      APP && line('Keep on top', choice([['On', 1], ['Off', 0]], +(new URLSearchParams(location.search).get('top') ?? 1), v => APP.postMessage({ onTop: !!v }))),
-      MUSIC && line('Music', ...(music.length
+      line(['Hearing', 'How loud speech has to be before he listens. Keen catches quiet voices. Strict ignores background talk and the TV.'], choice([['Keen', .35], ['Normal', .5], ['Strict', .8]], p.sens ?? .5, v => post({ sens: v }))),
+      ears.key && line(['Hearing with', 'Mac: your Mac turns your voice into text, free, and your words show up as you talk. ElevenLabs: better in a noisy room, uses your ElevenLabs credits, and your words show up only after you stop.'], choice([['Mac (free)', 0], ['ElevenLabs (uses credits)', 1]], ears.scribe ? 1 : 0, v => fetch('/api/ears', { method: 'POST', body: JSON.stringify({ scribe: !!v }) }))),
+      line(['Mic boost', 'Makes a quiet mic louder. Turn it up if he misses what you say, down if he picks up the room.'], choice([['Off', 1], ['Low', 1.6], ['Medium', 2.5], ['High', 4]], p.boost ?? 1.6, v => post({ boost: v }))),
+      APP && line(['Keep on top', 'Keeps his window above your other windows.'], choice([['On', 1], ['Off', 0]], +(new URLSearchParams(location.search).get('top') ?? 1), v => APP.postMessage({ onTop: !!v }))),
+      MUSIC && line(['Music', 'Plays the songs in his music folder quietly under him.'], ...(music.length
         ? [h('span', {}, music.length === 1 ? '1 song' : `${music.length} songs`), btn('Play', () => post({ music: 'play' }), 'dim'), btn('Stop', () => post({ music: 'stop' }), 'dim')]
         : [h('span', {}, 'Put your own songs in the music folder.')])),
       MUSIC && line('Music volume', choice([['Off', 0], ['Low', 2 / 7], ['Medium', 4 / 7], ['High', 6 / 7]], p.vol ?? 4 / 7, v => post({ vol: v })))),
@@ -796,7 +808,7 @@ const Side = (() => {
         'Click Menu at the top right, his name, or his picture for the menu. In the menu, the pencil by his name (top left) changes his face, name or voice. Hover a face at the bottom left and click Change: pick a voice, a face (Lenny or Leela), a name, or the project it works on.',
         'His voice is Jamie (Premium), Leela’s is Serena (Premium). If he sounds robotic, download them free: System Settings › Accessibility › Read & Speak › System Voice › ⓘ › Manage Voices. They show up in his list on their own.'),
       sec('Talking',
-        'Just talk. He hears everything and decides from what you say whether it’s meant for him, so talking to someone else won’t set him off. To have him answer only when you say his name, set Tune › Answers to Only when called.',
+        'Just talk. He hears everything and decides from what you say whether it’s meant for him, so talking to someone else won’t set him off. To have him answer only when you say his name, set Settings › Answers to Only when called.',
         'Or type: start typing anywhere. Enter sends, Esc closes.',
         'Drop a picture or a file on him. It sits on the right edge and goes with what you say next (“what’s wrong with this?”). Under it: “Waiting for you”, then “With Lenny” once he has it. Several files stack; click to flip through. × (or Esc) clears it. Say nothing and he takes a look and asks.',
         'Say “hang on” or “not talking to you” and he stays quiet until you say his name. When he lets something pass because it wasn’t for him, it goes grey and the screen says so.'),
@@ -808,8 +820,8 @@ const Side = (() => {
         'A connector’s login broke? He opens Terminal for you: type /mcp, pick it, then Reconnect.'),
       sec('His window',
         'Mute mic (or M): he can’t hear you, and he goes grey so you can see it. Hide: he shrinks to the corner, with a mute button at the bottom right.',
-        'He stays on top of other windows. Turn that off in Tune, or with ⌘T.',
-        'Tune: how fast he talks, how keen his hearing is, mic boost, keep on top.',
+        'He stays on top of other windows. Turn that off in Settings, or with ⌘T.',
+        'Settings: how fast he talks, how keen his hearing is, mic boost, keep on top.',
         'His controls show when your mouse is over him. ⌘W or ⌘Q closes him.',
         'After real work, Done shows at the top left: click it to see what he did and changed. Menu › Last done brings it back.',
         'His character: ask him to change how he talks.',
@@ -1345,14 +1357,20 @@ function jot(who, text) {
 // A few short lines, cached by the server after their first use, so they play instantly.
 // What he says while he reaches for an answer. He's a computer and at peace with it, so by default he says what a
 // computer would ("Fetching."), not a person's "Hang on." Tune › While he thinks: Computer, Human, or your own words.
-const THINK = [
-  { fill: ['Looking it up.', 'Fetching.', 'Searching.', 'Checking.', 'Mapping it out.'], moment: ['Running it.', 'Working.', 'Processing.'],
-    checkin: ['Still running.', 'Still processing.', 'Still working.'], still: 'Still running', queued: ['Queued.', 'Queued that too.'] },
-  { fill: ['One moment.', 'One sec.', 'Let me see.', 'Let me check.', 'Hang on.'], moment: ['One moment.', 'One sec.', 'Let me see.', 'Hang on.'],
-    checkin: ['Still on it.', 'Still working on it.', 'Bear with me, still going.'], still: 'Still on it', queued: ['Got it. That’s next.', 'Got that too.'] },
-];
-const ownWords = () => (prefs.thinkWords || '').split(/[,\n]/).map(w => w.trim()).filter(Boolean).slice(0, 12).map(w => /[.!?…]$/.test(w) ? w : w + '.');
-const think = () => prefs.think === 2 && ownWords().length ? { ...THINK[0], fill: ownWords(), moment: ownWords() } : THINK[prefs.think === 1 ? 1 : 0];
+const one = w => ({ fill: [w + '.'], moment: [w + '.'], checkin: ['Still ' + w.toLowerCase() + '.'], still: 'Still ' + w.toLowerCase(), queued: ['Queued.', 'Queued that too.'] });
+const THINK = {   // Settings › While he thinks (2 = your own words)
+  0: { fill: ['Looking it up.', 'Fetching.', 'Searching.', 'Checking.', 'Mapping it out.'], moment: ['Running it.', 'Working.', 'Processing.'],
+       checkin: ['Still running.', 'Still processing.', 'Still working.'], still: 'Still running', queued: ['Queued.', 'Queued that too.'] },
+  1: { fill: ['One moment.', 'One sec.', 'Let me see.', 'Let me check.', 'Hang on.'], moment: ['One moment.', 'One sec.', 'Let me see.', 'Hang on.'],
+       checkin: ['Still on it.', 'Still working on it.', 'Bear with me, still going.'], still: 'Still on it', queued: ['Got it. That’s next.', 'Got that too.'] },
+  3: one('Loading'), 4: one('Processing'), 5: one('Thinking'), 6: one('Computing'), 7: one('Running'), 8: one('Queued'), 9: one('Compiling'),
+};
+const ownWords = () => (prefs.thinkWords || '').split(/[,\n]/).map(w => w.trim()).filter(Boolean).slice(0, 12).map(w => w[0].toUpperCase() + w.slice(1)).map(w => /[.!?…]$/.test(w) ? w : w + '.');
+const think = () => {
+  const own = prefs.think === 2 && ownWords();
+  if (own?.length) { const w = own[0].replace(/[.!?…]+$/, '').toLowerCase(); return { ...THINK[0], fill: own, moment: own, checkin: [`Still ${w}.`], still: `Still ${w}` }; }   // "Loading" → "Still loading."
+  return THINK[prefs.think] || THINK[0];
+};
 // a person makes a little sound when a question takes a beat: if his answer isn't back in FILL_MS, he says one.
 // Fast answers (most are ~1s) never get one, so it doesn't turn into a tic.
 // five plain ones (no 'Okay', 'Hmm', 'Ooh' in front), dealt like cards so the same one doesn't come twice in a row
@@ -1403,7 +1421,21 @@ function plain(st) {   // 'Edit: index.html' -> 'Writing index.html'
   if (k === 'Chrome') return /^open /.test(v) ? 'Opening ' + v.slice(5) : 'Working in Chrome';
   return 'Checking ' + cap(k);
 }
-const said = t => tail(String(t || '').replace(/^(\[[^\]]*\]\s*)+/, '') || 'The file you dropped', 70);
+// what you asked, in plain words for the screen: no [tags], no "hey Lenny, um, can you", first letter up, cut at a word
+function gist(t, max = 80) {
+  let s = String(t || '').replace(/^(\[[^\]]*\]\s*)+/, '').trim();
+  for (let i = 0; i < 4; i++) s = s
+    .replace(/^(?:hey|hi|ok(?:ay)?|so|um+|uh+|alright|right|yeah|yes|well|and|oh|also)\b[,.!]?\s*/i, '')
+    .replace(new RegExp('^(?:' + WAKE_LENNY.source.replace(/^\\b|\\b$/g, '') + '|leela)\\b[,.!?]?\\s*', 'i'), '')
+    .replace(/^(?:can|could|would|will) you(?: please)?\s+|^please\s+|^i (?:want|need|'d like) you to\s+|^go ahead and\s+|^i want to\s+/i, '');
+  s = s.replace(/[?.!]+$/, '').trim();
+  if (!s) return 'The file you dropped';
+  s = s[0].toUpperCase() + s.slice(1);
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max), sp = cut.lastIndexOf(' ');
+  return (sp > max / 2 ? cut.slice(0, sp) : cut) + '…';
+}
+const said = t => gist(t, 70);
 function drawReel() {
   const rows = [];
   if (doneReq) rows.push(['done', '✓ ' + said(doneReq)]);
@@ -1506,7 +1538,23 @@ async function askClaude(text, report = false) {
 let passed = false;
 // he's one mind: while he's busy with something, what you say waits in `pending`, and goes to him as ONE
 // message when he's free (no queue of stale replies). He says so once, like a person mid-task would.
-let brainBusy = false, pending = [];
+let brainBusy = false, pending = [], busySince = 0;
+// a short "what are you doing / what's taking so long / you still on it?" while he's busy
+const isStatusQ = t => {
+  const s = String(t || '').replace(/^(\[[^\]]*\]\s*)+/, '').trim();
+  if (!s || s.split(/\s+/).length > 14) return false;
+  return /\bwhat(?:'s| is| are)? (?:you|he) (?:doing|working on|up to|on)\b|\bwhat(?:'s| is) (?:going on|happening|taking (?:you )?(?:so )?long)\b|\bwhere are (?:you|we) (?:at|with)\b|\bhow(?:'s| is) it (?:going|coming)\b|\b(?:are )?you still (?:working|on it|there|going)\b|\bare you (?:done|working)\b|\bstatus\b|\bwhat'?s up[?.!]*$|\bhow long(?: will (?:it|this|that) take| is (?:it|this|that) going to take)?[?.!]*$/i.test(s);
+};
+function statusLine() {
+  const secs = Math.round((Date.now() - (busySince || Date.now())) / 1000);
+  const dur = secs < 60 ? `${Math.max(secs, 1)} seconds in` : secs < 120 ? 'About a minute in' : `${Math.round(secs / 60)} minutes in`;
+  const low = t => t.replace(/^./, c => c.toLowerCase());
+  const g = curReq && low(gist(curReq, 100)).replace(/…$/, '');
+  const what = !g ? 'Still on it.' : /^(?:what|why|how|when|where|who|which|is|are|do|does|did|should|would)\b/.test(g) ? `Still on your question, ${g}.` : `Still on your ask to ${g}.`;
+  const step = nowStep && nowStep !== 'Thinking' ? ` Right now I'm ${low(nowStep)}.` : '';
+  const next = pending.length ? ` ${pending.length === 1 ? 'One thing' : pending.length + ' things'} queued after it.` : '';
+  return `${what}${step} ${dur[0].toUpperCase() + dur.slice(1)}.${next}`;
+}
 // ---- the crew: who you're talking to. Switching = a different Claude thread, name and voice.
 let crew = null;
 // each Lenny has a face: an idle loop and a talking loop. `cut` = the clip's internal cut, where the hologram glitches.
@@ -1725,7 +1773,7 @@ let wlogT = 0, lastWork = null;   // lastWork: the badge's newest /api/working a
 function stepRow(st) {
   const li = document.createElement('li'); li.className = st.k === 'text' ? 'text' : '';
   const t = document.createElement('span'); t.className = 't'; t.textContent = st.t < 60 ? st.t + 's' : Math.floor(st.t / 60) + 'm';
-  const s = document.createElement('span'); s.className = 's'; s.textContent = st.s; s.title = st.s;
+  const s = document.createElement('span'); s.className = 's'; s.textContent = st.k === 'text' ? st.s : plain(st.s); s.title = st.s;   // plain words; hover for the raw step
   li.append(t, s); return li;
 }
 function drawLog(r) {
@@ -1736,6 +1784,13 @@ function drawLog(r) {
     hd.append(el('span', '', (crew?.crew?.find(m => m.key === crew.active)?.name || 'Lenny') + ', this turn'),
               el('span', 'st', r.brain.busy ? `working · ${r.brain.secs}s` : 'just now'));
     const ol = el('ol'); r.brain.steps.forEach(st => ol.append(stepRow(st)));
+    b.append(hd); if (r.brain.busy && curReq) b.append(el('div', 'task', 'You asked: ' + gist(curReq, 140)));
+    b.append(ol); kids.push(b);
+  }
+  if (pending.length) {                                   // what you asked while he was busy, in order: each one gets its turn
+    const b = el('div', 'job'), hd = el('div', 'hd'), ol = el('ol');
+    hd.append(el('span', '', 'Next up'), el('span', 'st', `${pending.length} waiting`));
+    pending.forEach((p, i) => { const li = el('li'); li.append(el('span', 't', `${i + 1}.`), el('span', 's', gist(p, 140))); ol.append(li); });
     b.append(hd, ol); kids.push(b);
   }
   for (const j of (r?.jobs || []).slice().reverse()) {
@@ -1779,6 +1834,8 @@ setInterval(async () => {
 }, 4000);
 async function ask(text, { report = false } = {}) {
   if (brainBusy) {
+    // "what are you doing?" mid-job: answered now, from what's on screen, never queued behind the job (Cody waited 3.5 min for one, 12-12)
+    if (!report && isStatusQ(text)) { jot('lenny', `[status asked mid-job, answered on the spot: "${text}"]`); speak(statusLine()); return false; }
     if (dropped.length) { const ds = dropped; dropped = []; clearTimeout(dropT); trayGone(); lookSent(); text = `[They dropped: ${ds.map(d => d.path).join(', ')}] ` + text; }
     pending.push(text);
     // held for when he's done: marked Next, the mark nods, and he says he heard it (short, so the work isn't held up)
@@ -1787,7 +1844,7 @@ async function ask(text, { report = false } = {}) {
     if (!report && !speaking) speak(think().queued[pending.length === 1 ? 0 : 1]);
     return false;
   }
-  brainBusy = true; curReq = report ? '' : text;
+  brainBusy = true; busySince = Date.now(); curReq = report ? '' : text;
   curThumbs = [];
   if (!report && dropped.length) {   // what you dropped goes with this line: his brain opens the files itself
     const ds = dropped; dropped = []; clearTimeout(dropT); curThumbs = ds; trayGone(); lookSent();   // he has it: the tray lets go, the panel says so

@@ -51,7 +51,7 @@ It follows [CLAUDE.md](CLAUDE.md).
 ## Quick start
 
 1. Open Lenny (the installer does this the first time).
-2. Talk to him and he answers out loud. Pick how he listens in Tune › Answers:
+2. Talk to him and he answers out loud. Pick how he listens in Settings › Answers:
    - **Anyone talking** (on out of the box): just talk. He hears everything and decides from what's said
      whether it's meant for him, so talking to someone else in the room doesn't set him off.
    - **Only when called:** he answers only sentences with his name in them. Once he's answered you, keep
@@ -60,7 +60,7 @@ It follows [CLAUDE.md](CLAUDE.md).
    over his head with the step it's on (click it to see every step), and he tells you when it's done, with a written
    recap (Done, top left). Say "stop" to drop it.
 4. Drop a picture or a file on him, then say what you want done with it. It goes to Claude Code with your next sentence.
-5. Click **Menu** at the top right of his window for everything else, including Help. He stays on top of your other windows; turn that off in Tune or with **⌘T**.
+5. Click **Menu** at the top right of his window for everything else, including Help. He stays on top of your other windows; turn that off in Settings or with **⌘T**.
 
 To run him without the app, in a browser: `python3 server.py`, then open http://localhost:8181 in Chrome.
 

@@ -791,7 +791,7 @@ def brain_proc():
     if KEY and not scribe_ears():  # they could hear better, at a cost: say so once, only if you keep mishearing them
         ctx += (
             "\n\nYOUR EARS are the Mac's free speech engine. If they say you misheard them two or three times, tell them "
-            "once, in a sentence: you'd hear them better with ElevenLabs, it's in Tune under Hearing with, and it uses "
+            "once, in a sentence: you'd hear them better with ElevenLabs, it's in Settings under Hearing with, and it uses "
             "their ElevenLabs credits. Never switch it yourself."
         )
     m = crew_member(key)
