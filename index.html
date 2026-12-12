@@ -186,6 +186,7 @@
   #reel li.now{color:var(--y);font-size:13px}
   #reel li.done,#reel li.next{color:rgba(239,230,210,.5);font-size:11px}
   #reel li.in{opacity:0;transform:translateY(6px)}
+  #reel li.now,#reel li.done{pointer-events:auto;cursor:pointer}   /* click: watch it in Terminal */
   #reel li.next{pointer-events:auto;cursor:pointer}   /* click a queued line to drop it: said to someone else, not to him */
   #reel li.next:hover{color:var(--y);text-decoration:line-through}
   body.mini #reel{display:none}
@@ -1722,7 +1723,9 @@ function paintTasks() {
   t.textContent = liveJobs ? `Working · ${liveJobs} task${liveJobs > 1 ? 's' : ''}` : 'No tasks';
   t.classList.toggle('live', !!liveJobs);
 }
-$('tasks').onclick = e => { e.stopPropagation(); if (liveJobs) openLog(); };
+const openTerm = e => { e?.stopPropagation(); fetch('/api/terminal', { method: 'POST', body: '{}' }); };   // the top-left status text opens the live Terminal view
+$('tasks').onclick = openTerm;
+$('reel').addEventListener('click', e => { if (e.target.closest('li.now, li.done')) openTerm(e); });
 function drawBadge(js) {
   const live = js.filter(j => j.status === 'running' || j.status === 'queued');
   const projects = new Set(live.map(j => j.project || 'General'));
