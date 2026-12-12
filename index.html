@@ -1398,9 +1398,14 @@ let stopGen = 0;   // bumped by Stop: any answer from before it is thrown away
 async function stopWork() {
   stopGen++; hush(); held = ''; clearTimeout(heldT);   // the queue stays: Stop ends only this one, and the next starts (click a Next line to drop it)
   const next = pending.length > 0;
+  // like Esc in Claude Code: say right away where he was, and tell his brain on the next turn so it doesn't have to dig
+  const low = t => t.replace(/^./, c => c.toLowerCase());
+  const was = curReq ? low(gist(curReq, 90)).replace(/…$/, '') : '', at = nowStep && nowStep !== 'Thinking' ? low(nowStep) : '';
+  if (was) stoppedOn = `[You were stopped partway through "${gist(curReq, 200)}"${at ? `, while ${at}` : ''}. Whatever you'd changed so far is still there. Don't resume unless they say so.] `;
   try { await fetch('/api/stop', { method: 'POST', body: '{}' }); } catch (e) {}
   busyNow(false); $('cbadgeN').hidden = true; document.body.classList.remove('busy'); $('cbadge').classList.remove('busy');
-  quietScreen(); jot('lenny', 'Stopped.'); speak(next ? 'Stopped. On to the next one.' : 'Stopped.');
+  quietScreen(); jot('lenny', 'Stopped.');
+  speak(next ? 'Stopped. On to the next one.' : was ? `Stopped. I was on ${/^(?:what|why|how|when|where|who|which|is|are|do|does|did|can|should|would)\b/.test(was) ? 'your question, ' : 'your ask to '}${was}${at ? `, ${at}` : ''}.` : 'Stopped.');
 }
 // Stop clears the screen too: your last line and the finished task fade out (the queue and the recap stay)
 function quietScreen() { clearTimeout(youT); $('you').classList.remove('on'); doneReq = ''; drawReel(); }
@@ -1538,7 +1543,7 @@ async function askClaude(text, report = false) {
 let passed = false;
 // he's one mind: while he's busy with something, what you say waits in `pending`, and goes to him as ONE
 // message when he's free (no queue of stale replies). He says so once, like a person mid-task would.
-let brainBusy = false, pending = [], busySince = 0;
+let brainBusy = false, pending = [], busySince = 0, stoppedOn = '';
 // a short "what are you doing / what's taking so long / you still on it?" while he's busy
 const isStatusQ = t => {
   const s = String(t || '').replace(/^(\[[^\]]*\]\s*)+/, '').trim();
@@ -1844,6 +1849,7 @@ async function ask(text, { report = false } = {}) {
     if (!report && !speaking) speak(think().queued[pending.length === 1 ? 0 : 1]);
     return false;
   }
+  if (!report && stoppedOn) { text = stoppedOn + text; stoppedOn = ''; }   // the brain hears where it was cut off
   brainBusy = true; busySince = Date.now(); curReq = report ? '' : text;
   curThumbs = [];
   if (!report && dropped.length) {   // what you dropped goes with this line: his brain opens the files itself
