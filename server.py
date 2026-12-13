@@ -33,6 +33,7 @@ import re
 import shlex
 import signal
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -70,6 +71,36 @@ def _append(p, **k):
 # Shared secret for the routes only Lenny's own tools call (tools/job.sh, tools/thread.sh). They inherit it from
 # the environment of the processes this server starts; a web page or another program on this Mac doesn't have it.
 TOKEN = os.urandom(24).hex()
+# Claude Code asking before a risky step (deleting files, pushing code): tools/approve-mcp.py posts here, his window
+# shows Allow / Don't allow, and the request waits for the click. id -> {id, who, tool, input, at, ev, allow}
+_approvals = {}
+_approvals_lock = threading.Lock()
+APPROVE_WAIT = 600  # seconds before an unanswered request counts as "not allowed"
+# what Claude Code must ask about first (anything else runs without asking, as before)
+ASK_FIRST = ["Bash(rm:*)", "Bash(git push:*)"]
+
+
+def approve_args(key):
+    """The flags that send Claude Code's "may I?" to his window instead of refusing outright."""
+    cfg = {
+        "mcpServers": {
+            "lenny_approve": {
+                "command": sys.executable,
+                "args": [str(ROOT / "tools" / "approve-mcp.py")],
+                "env": {"LENNY_PORT": str(PORT), "LENNY_TOKEN": TOKEN, "LENNY_WHO": key or ""},
+            }
+        }
+    }
+    return [
+        "--mcp-config",
+        json.dumps(cfg),
+        "--permission-prompt-tool",
+        "mcp__lenny_approve__ask",
+        "--settings",
+        json.dumps({"permissions": {"ask": ASK_FIRST}}),
+    ]
+
+
 MAX_BODY = 25 * 1024 * 1024  # the biggest request body accepted (a long recorded clip is ~2 MB)
 
 
@@ -945,8 +976,8 @@ def brain_proc():
         "--permission-mode",
         "bypassPermissions",
         "--disallowedTools",
-        "Bash(rm:*)",
-        "Bash(sudo:*)",
+        "Bash(sudo:*)",  # needs a password typed in a Terminal he doesn't have
+        *approve_args(key),
     ]
     if brain_model():  # Settings > Brain; none = whatever their Claude Code is set to
         cmd += ["--model", brain_model()]
@@ -1371,6 +1402,7 @@ def start_job(task, project="", force=False):
             "result": "",
             "told": False,
             "steps": [],
+            "who": _threads().get("active") or "",  # whose job: his window names them when it asks for an OK
         }
         if project:  # edits/deploys in a project: hold its lock for the whole job
             if force:
@@ -1419,9 +1451,8 @@ def _run_job(j):
                 "--permission-mode",
                 "bypassPermissions",
                 "--disallowedTools",
-                "Bash(rm:*)",
                 "Bash(sudo:*)",
-                "Bash(git push:*)",
+                *approve_args(j.get("who") or ""),  # deleting and pushing ask you first, on his window
             ],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -2322,8 +2353,49 @@ class H(SimpleHTTPRequestHandler):
                 return self.send_json({"error": "bad request size"}, 413)
             raw = self.rfile.read(n)
             # the tools-only routes need the token the server gave its own processes (see TOKEN)
-            if self.path in ("/api/job", "/api/thread") and self.headers.get("X-Lenny-Token") != TOKEN:
+            if self.path in ("/api/job", "/api/thread", "/api/approve/ask") and self.headers.get("X-Lenny-Token") != TOKEN:
                 return self.send_json({"error": "forbidden"}, 403)
+            if self.path == "/api/approve/ask":  # tools/approve-mcp.py: wait for their click (token-gated above)
+                b = json.loads(raw or b"{}")
+                a = {
+                    "id": os.urandom(6).hex(),
+                    "who": str(b.get("who") or ""),
+                    "tool": str(b.get("tool_name") or ""),
+                    "input": b.get("input") if isinstance(b.get("input"), dict) else {},
+                    "at": time.time(),
+                    "ev": threading.Event(),
+                    "allow": False,
+                }
+                with _approvals_lock:
+                    _approvals[a["id"]] = a
+                got = a["ev"].wait(APPROVE_WAIT)
+                with _approvals_lock:
+                    _approvals.pop(a["id"], None)
+                cmd = str(a["input"].get("command") or a["input"].get("file_path") or "")[:300]
+                with _append(ROOT / "hands.log") as f:
+                    f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\tapprove\t{a['tool']}: {cmd}\t->\t"
+                            f"{'allowed' if a['allow'] else ('not allowed' if got else 'no answer')}\n")
+                if a["allow"]:
+                    return self.send_json({"allow": True})
+                return self.send_json({"allow": False, "message": (
+                    "They said no on Lenny's window. Don't retry it or work around it; tell them in a sentence what you "
+                    "wanted to do and ask what they'd like instead." if got else
+                    "Nobody answered on Lenny's window for 10 minutes, so it wasn't run. Tell them it's waiting for their "
+                    "OK and ask again only when they say so.")})
+            if self.path == "/api/approve":  # his window: {} = what's waiting; {id, allow} = their answer
+                b = json.loads(raw or b"{}")
+                with _approvals_lock:
+                    if b.get("id") in _approvals:
+                        a = _approvals[b["id"]]
+                        a["allow"] = bool(b.get("allow"))
+                        a["ev"].set()
+                    waiting = [
+                        {"id": a["id"], "who": a["who"], "tool": a["tool"],
+                         "command": str(a["input"].get("command") or a["input"].get("file_path") or "")[:2000],
+                         "what": str(a["input"].get("description") or "")[:300], "at": a["at"]}
+                        for a in _approvals.values() if not a["ev"].is_set()
+                    ]
+                return self.send_json({"waiting": sorted(waiting, key=lambda x: x["at"])})
             if self.path == "/api/pagelog":  # the window's own errors and mic/voice events -> page.log (for diagnosing)
                 b = json.loads(raw or b"{}")
                 with _append(ROOT / "page.log") as f:

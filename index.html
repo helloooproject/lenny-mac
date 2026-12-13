@@ -538,8 +538,23 @@
   #statline #reel{position:relative;top:auto;left:auto;right:auto;height:17px;max-width:100%;min-width:0;opacity:1;align-items:center;font-size:12px}
   #statline #reel li.now{max-width:min(46ch,calc(100vw - 28px));font-size:12px;filter:none}
   #statline #reel li.now::after{content:none}
-  body.working .work :is(.stop,.cbadge){display:none!important}   /* the centered line has the stop and the count */
+  body.working .work .cbadge{display:none!important}   /* the centered line has the count; Stop stays top right, on hover (gone 2.5s after the mouse stops) */
   #cast .member.waiting .face{position:relative} #cast .member.waiting .face::after{content:"";position:absolute;top:-2px;left:22px;width:8px;height:8px;border-radius:50%;background:var(--y)}   /* an answer waiting from this person */
+  /* Allow? Claude Code asking before a risky step (deleting, pushing). Over everything, his face dimmed behind it */
+  #approve{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:16px}
+  #approve[hidden]{display:none}
+  #approve .ap{width:min(380px,100%);max-height:calc(100vh - 32px);overflow:auto;background:#f4f1ea;color:#1d1c19;border-radius:14px;
+    box-shadow:0 18px 50px rgba(0,0,0,.5);padding:20px 20px 16px;font:14px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif}
+  #approve .ap-hd{font-size:17px;font-weight:600;line-height:1.25}
+  #approve .ap-what{margin-top:8px}
+  #approve .ap-cmd{margin-top:10px;padding:10px 12px;border-radius:8px;background:#e6e1d6;font:12px/1.45 Menlo,ui-monospace,monospace;
+    white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto;color:#3a3833}
+  #approve .ap-more{margin-top:8px;font-size:12px;color:#77736a}
+  #approve .ap-ft{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+  #approve button{-webkit-appearance:none;appearance:none;border:0;cursor:pointer;font:600 14px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;
+    border-radius:999px;padding:11px 18px}
+  #approve .ap-no{background:transparent;color:#1d1c19;box-shadow:inset 0 0 0 1.5px #c9c3b6}
+  #approve .ap-yes{background:#1d1c19;color:#fff}
 </style>
 </head>
 <body data-state="idle">
@@ -1526,7 +1541,7 @@ function follow(text, my) {
 }
 /* a sound while he talks: he drops to a murmur, not a stop. Real words then stop him (hush); a cough, a clatter
    or his own voice coming back through the speakers lets him carry on at full volume. */
-let dipped = false, cutAt = '';   // cutAt: the line he was saying when they talked over him
+let dipped = false, cutAt = '', repeatAt = 0;   // repeatAt: when they last asked him to repeat (he replays it here; his brain never hears the ask)   // cutAt: the line he was saying when they talked over him
 function dip(on) {
   if (on === dipped) return; dipped = on;
   if (speaking) ramp(lennyGain, on ? prefs.voice * .3 : prefs.voice, .15);
@@ -2166,6 +2181,8 @@ async function ask(text, { report = false } = {}) {
     return false;
   }
   if (!report && stoppedOn) { text = stoppedOn + text; stoppedOn = ''; }   // the brain hears where it was cut off
+  if (!report && repeatAt && Date.now() - repeatAt < 60000) { text = `[They just asked you to repeat your last answer ("repeat that"), and it was replayed to them. If this is about that answer, e.g. "just the part about X", say that part again in a sentence or two.] ` + text; }
+  repeatAt = 0;
   if (!report && cutAt) { text = `[They talked over you while you were saying "${cutAt}". They didn't hear anything after that line. A question like "what's that" is about that line.] ` + text; cutAt = ''; }   // like Claude Code's "interrupted": he knows what they actually heard
   brainBusy = true; busySince = Date.now(); curReq = report ? '' : text;
   curThumbs = [];
@@ -2344,7 +2361,7 @@ async function heardText(text) {
   // (plus the rest of that same sentence, if it arrives in pieces)
   if (!held && ACK.test(text)) { you(text); dip(false); return; }   // "OK", "yeah", "thanks": nothing to answer
   // "say that again": the same audio again, no new answer (free, and with ElevenLabs no new credits: his last line is cached)
-  if (!held && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); return; }
+  if (!held && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); repeatAt = Date.now(); return; }
   wake(); you(text); hush();
   // don't cut him off: a half sentence ("make an outline for", "um", "...") waits for the rest.
   // Anything he says next is joined on; it goes once he's been quiet HOLD_MS (or he finishes the thought).
@@ -2665,6 +2682,49 @@ async function pollCtl() {
   } catch {}
 }
 setInterval(pollCtl, 2000);
+
+/* ---------------- Allow? ----------------
+   Claude Code has no Terminal here, so when it must ask first (deleting files, pushing code) it asks this window
+   (tools/approve-mcp.py -> /api/approve/ask). The card shows what and why; he says so out loud once; a Mac
+   notification goes out too, in case his window is behind something. Unanswered for 10 min = not allowed. */
+const apBox = document.createElement('div'); apBox.id = 'approve'; apBox.hidden = true; document.body.append(apBox);
+apBox.addEventListener('click', e => e.stopPropagation());
+apBox.addEventListener('keydown', e => e.stopPropagation());   // Esc / M / typing keys don't reach him behind the card
+let apShown = '', apTold = new Set();
+async function pollApprove() {
+  const r = await fetch('/api/approve', { method: 'POST', body: '{}' }).then(x => x.json()).catch(() => null);
+  const w = r?.waiting || [];
+  if (!w.length) { if (apShown) { apBox.hidden = true; apBox.replaceChildren(); apShown = ''; } return; }
+  const a = w[0];
+  if (apShown === a.id) return;
+  apShown = a.id;
+  const who = crew?.crew?.find(x => x.key === a.who)?.name || $('entryName').textContent || 'Lenny';
+  const plain = a.what || (a.tool === 'Bash' ? 'Run a command' : `Use ${a.tool}`);
+  apBox.innerHTML = `<div class="ap" role="alertdialog" aria-label="${escH(who)} needs your OK">
+    <div class="ap-hd">${escH(who)} needs your OK</div>
+    <p class="ap-what">${escH(plain)}</p>
+    ${a.command ? `<div class="ap-cmd">${escH(a.command)}</div>` : ''}
+    ${w.length > 1 ? `<p class="ap-more">${w.length - 1} more waiting after this one</p>` : ''}
+    <div class="ap-ft"><button class="ap-no" type="button">Don’t allow</button><button class="ap-yes" type="button">Allow</button></div></div>`;
+  const answer = allow => {
+    apBox.querySelectorAll('button').forEach(b => b.disabled = true);
+    plog(`approve: ${allow ? 'allowed' : 'not allowed'}: ${a.command.slice(0, 120)}`);
+    fetch('/api/approve', { method: 'POST', body: JSON.stringify({ id: a.id, allow }) })
+      .then(x => x.json()).then(() => { apShown = ''; pollApprove(); }).catch(() => { apShown = ''; });
+  };
+  apBox.querySelector('.ap-yes').onclick = () => answer(true);
+  apBox.querySelector('.ap-no').onclick = () => answer(false);
+  apBox.hidden = false;
+  document.body.classList.remove('menu');
+  if (APP && document.body.classList.contains('mini')) APP.postMessage({ mini: false });   // back from the badge to show it
+  if (!apTold.has(a.id)) {
+    apTold.add(a.id);
+    plog(`approve: asked: ${a.tool}: ${a.command.slice(0, 120)}`);
+    fetch('/api/notify', { method: 'POST', body: JSON.stringify({ title: `${who} needs your OK`, text: plain }) }).catch(() => {});
+    if (!speaking && !muted) speak('I need your OK before I go on. It’s on my window.');
+  }
+}
+setInterval(pollApprove, 1000);
 
 
 }   // end: the main window
