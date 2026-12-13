@@ -210,6 +210,8 @@
   body.mini .feed{display:none}   /* click: watch it in Terminal */
   #reel li.next{pointer-events:auto;cursor:pointer}   /* click a queued line to drop it: said to someone else, not to him */
   #reel li.next:hover{color:var(--y);text-decoration:line-through}
+  #reel .q{color:rgba(239,230,210,.6);-webkit-text-fill-color:rgba(239,230,210,.6)}
+  #reel .q:hover{text-decoration:underline}
   body.mini #reel{display:none}
   /* 12-11: the mark sits top right by Stop again (with the project count) and opens the work log; the big one over his head is gone.
      What he's doing reads top left, where Done lands when he finishes. The menu owns the corners while it's open. */
@@ -484,6 +486,8 @@
   body:not(.mini) #recapDot{display:none}
   .wlog button{-webkit-appearance:none;appearance:none;background:none;border:0;padding:0;margin:0;cursor:pointer;font:inherit;color:inherit}
   .wlog .job + .job{margin-top:16px}
+  .wlog li .x{margin-left:auto;padding:0 2px;color:var(--y-dim);font-size:14px;line-height:1}
+  .wlog li .x:hover{color:var(--y)}
   .wlog .hd{display:flex;justify-content:space-between;gap:10px;font-size:12px;font-weight:500;line-height:1.2}
   .wlog .hd .st{font-weight:400;color:var(--y-dim);white-space:nowrap}
   .wlog .task{color:var(--y-dim);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -1485,9 +1489,9 @@ function gist(t, max = 80) {
 const said = t => gist(t, 70);
 function drawReel() {   // one line, top left: the current step. A new step rolls up in from below, the old one out the top (Cody 12-12)
   const ol = $('reel'), t = nowStep || 'Thinking', cur = ol.querySelector('li.now:not(.gone)');
-  if (cur && cur.dataset.t === t) return;
-  const li = document.createElement('li'); li.className = 'now in'; li.dataset.t = t; li.textContent = t;
-  if (curThumbs.length) li.prepend(attEl(curThumbs, 2));
+  if (cur && cur.dataset.t === t + '|' + pending.length) return;
+  const li = document.createElement('li'); li.className = 'now in'; li.dataset.t = t + '|' + pending.length; li.textContent = t;
+  if (pending.length) { const q = document.createElement('span'); q.className = 'q'; q.textContent = ` · ${pending.length} queued`; q.title = 'See or remove what’s queued'; li.append(q); }
   ol.querySelectorAll('li:not(.now)').forEach(x => x.remove());
   if (cur) { cur.classList.add('gone'); setTimeout(() => cur.remove(), 460); }
   ol.append(li);
@@ -1807,7 +1811,7 @@ function paintTasks() {
 }
 const openTerm = e => { e?.stopPropagation(); fetch('/api/terminal', { method: 'POST', body: '{}' }); };   // the top-left status text opens the live Terminal view
 $('tasks').onclick = openTerm;
-$('reel').addEventListener('click', e => { if (e.target.closest('li.now, li.done')) openTerm(e); });
+$('reel').addEventListener('click', e => { if (e.target.closest('.q')) { e.stopPropagation(); openLog(); return; } if (e.target.closest('li.now, li.done')) openTerm(e); });   // the queued count opens the list (remove from there)
 $('feed').addEventListener('click', openTerm);
 function drawBadge(js) {
   const live = js.filter(j => j.status === 'running' || j.status === 'queued');
@@ -1881,7 +1885,12 @@ function drawLog(r) {
   if (pending.length) {                                   // what you asked while he was busy, in order: each one gets its turn
     const b = el('div', 'job'), hd = el('div', 'hd'), ol = el('ol');
     hd.append(el('span', '', 'Next up'), el('span', 'st', `${pending.length} waiting`));
-    pending.forEach((p, i) => { const li = el('li'); li.append(el('span', 't', `${i + 1}.`), el('span', 's', gist(p, 140))); ol.append(li); });
+    pending.forEach((p, i) => {
+      const li = el('li'), x = el('button', 'x', '×');
+      x.title = 'Take this out of the queue'; x.setAttribute('aria-label', 'Remove: ' + gist(p, 60));
+      x.onclick = e => { e.stopPropagation(); const k = pending.indexOf(p); if (k >= 0) pending.splice(k, 1); plog('removed from the queue: ' + gist(p, 80)); drawLog(lastWork); drawReel(); };
+      li.append(el('span', 't', `${i + 1}.`), el('span', 's', gist(p, 140)), x); ol.append(li);
+    });
     b.append(hd, ol); kids.push(b);
   }
   for (const j of (r?.jobs || []).slice().reverse()) {
@@ -2318,14 +2327,15 @@ $('room').addEventListener('click', e => {
   document.body.classList.toggle('menu');   // click the picture: the menu, never a stop (Stop and Esc quiet him)   // click the picture: the menu (click again to put it away)
 });
 // Esc: close the second window, then the menu. Handled here (preventDefault) so macOS doesn't play its "can't do that" sound
-window.__esc = () => {
-  if (document.body.classList.contains('typing')) return window.__closeType?.();   // typing: Esc clears and closes the field, nothing else
-  if (document.body.classList.contains('menu') && !sideOpen && wlog.hidden) document.body.classList.remove('menu');   // menu first: closing it never cuts him off
-  else if (speaking) hush();                // Esc while he talks: he stops, muted or not
-  else if (document.body.classList.contains('split')) closeLook();
-  else if (!wlog.hidden) closeLog();
-  else if (sideOpen) closePanel();
-  else document.body.classList.remove('menu');
+window.__esc = () => {   // like Esc in Claude Code: if something's open, close it; otherwise it's the Stop button
+  const b = document.body.classList;
+  if (b.contains('typing')) return window.__closeType?.();   // typing: Esc clears and closes the field, nothing else
+  if (b.contains('menu') && !sideOpen && wlog.hidden) return b.remove('menu');   // menu first: closing it never cuts him off
+  if (b.contains('split')) return closeLook();
+  if (!wlog.hidden) return closeLog();
+  if (sideOpen) return closePanel();
+  if (b.contains('busy')) return stopWork();   // the job stops, exactly like Stop
+  if (speaking) { hush(); quietScreen(); }   // just talking: he goes quiet, no "Stopped."
 };
 addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); window.__esc(); } });
 // for screenshots: #menu, #new (opens New), or classes like #muted,busy,named
