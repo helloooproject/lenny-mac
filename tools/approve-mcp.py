@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""approve-mcp: how Claude Code asks YOU before a risky step (deleting files, pushing code).
+"""approve-mcp: how Claude Code asks YOU before a risky step (deleting files).
 
 Claude Code runs under Lenny with no Terminal, so it can't show its own "Allow?" prompt. Lenny starts it with
 --permission-prompt-tool mcp__lenny_approve__ask, and Claude Code calls this tiny MCP server instead. It hands the

@@ -71,13 +71,13 @@ def _append(p, **k):
 # Shared secret for the routes only Lenny's own tools call (tools/job.sh, tools/thread.sh). They inherit it from
 # the environment of the processes this server starts; a web page or another program on this Mac doesn't have it.
 TOKEN = os.urandom(24).hex()
-# Claude Code asking before a risky step (deleting files, pushing code): tools/approve-mcp.py posts here, his window
+# Claude Code asking before a risky step (deleting files): tools/approve-mcp.py posts here, his window
 # shows Allow / Don't allow, and the request waits for the click. id -> {id, who, tool, input, at, ev, allow}
 _approvals = {}
 _approvals_lock = threading.Lock()
 APPROVE_WAIT = 600  # seconds before an unanswered request counts as "not allowed"
 # what Claude Code must ask about first (anything else runs without asking, as before)
-ASK_FIRST = ["Bash(rm:*)", "Bash(git push:*)"]
+ASK_FIRST = ["Bash(rm:*)"]  # git push runs without asking, like Claude Code in Terminal; prod deploys he asks out loud
 
 
 def approve_args(key):
@@ -99,6 +99,14 @@ def approve_args(key):
         "--settings",
         json.dumps({"permissions": {"ask": ASK_FIRST}}),
     ]
+
+
+# something for them to paste (tools/copy.sh): on their clipboard and in a card on his window. {id, label, text, at}
+_copy = {}
+
+
+def pbcopy(text):
+    subprocess.run(["pbcopy"], input=text.encode(), timeout=5, check=False)
 
 
 MAX_BODY = 25 * 1024 * 1024  # the biggest request body accepted (a long recorded clip is ~2 MB)
@@ -251,6 +259,11 @@ NUMBERS AND DATA: get the real number from the source and say it. Never estimate
 NEVER SIT AND WAIT inside a turn (no sleep, no polling a slow job): they're listening to silence. If the answer
 isn't available within about 30 seconds, stop and say plainly what you found and what you can't get.
 "Still waiting on X" is never an answer.
+SOMETHING TO PASTE (a command, link, message, code, an address): never read it out or spell it. Run
+  {root}/tools/copy.sh "<two or three word label>" <<'EOF'
+  <the exact text>
+  EOF
+It goes on their clipboard and shows on your window with a Copy button. Then say it's copied, in a few words.
 HIS PACE: write {root}/control.json with Bash, e.g.
   echo '{"t": <unix time in ms>, "speed": 0.8}' > {root}/control.json
 "speed" (0.7 to 1.2) or "speedScale" (multiplies the current pace) sets how fast Lenny talks. A new "t" each
@@ -2354,7 +2367,7 @@ class H(SimpleHTTPRequestHandler):
             raw = self.rfile.read(n)
             # the tools-only routes need the token the server gave its own processes (see TOKEN)
             if (
-                self.path in ("/api/job", "/api/thread", "/api/approve/ask")
+                self.path in ("/api/job", "/api/thread", "/api/approve/ask", "/api/copy")
                 and self.headers.get("X-Lenny-Token") != TOKEN
             ):
                 return self.send_json({"error": "forbidden"}, 403)
@@ -2394,6 +2407,23 @@ class H(SimpleHTTPRequestHandler):
                         ),
                     }
                 )
+            if self.path == "/api/copy":  # tools/copy.sh (token-gated above): clipboard + the card on his window
+                b = json.loads(raw or b"{}")
+                text = str(b.get("text") or "").strip("\n")
+                if not text:
+                    return self.send_json({"error": "nothing to copy: put the text on stdin"}, 400)
+                pbcopy(text)
+                _copy.clear()
+                _copy.update(
+                    id=os.urandom(6).hex(), label=str(b.get("label") or "")[:120], text=text[:20000], at=time.time()
+                )
+                return self.send_json({"ok": True})
+            if self.path == "/api/copy/again":  # the card's Copy button: back on the clipboard
+                b = json.loads(raw or b"{}")
+                if _copy and b.get("id") == _copy.get("id"):
+                    pbcopy(_copy["text"])
+                    return self.send_json({"ok": True})
+                return self.send_json({"error": "gone"}, 404)
             if self.path == "/api/approve":  # his window: {} = what's waiting; {id, allow} = their answer
                 b = json.loads(raw or b"{}")
                 with _approvals_lock:
@@ -2413,7 +2443,7 @@ class H(SimpleHTTPRequestHandler):
                         for a in _approvals.values()
                         if not a["ev"].is_set()
                     ]
-                return self.send_json({"waiting": sorted(waiting, key=lambda x: x["at"])})
+                return self.send_json({"waiting": sorted(waiting, key=lambda x: x["at"]), "copy": dict(_copy) or None})
             if self.path == "/api/pagelog":  # the window's own errors and mic/voice events -> page.log (for diagnosing)
                 b = json.loads(raw or b"{}")
                 with _append(ROOT / "page.log") as f:

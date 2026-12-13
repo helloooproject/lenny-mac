@@ -252,6 +252,7 @@
   #look{position:fixed;z-index:12;right:16px;top:50%;width:var(--S);height:calc(var(--S) * .72);margin-top:calc(var(--S) * -.36);cursor:pointer;
     opacity:0;transform:translateX(12px);pointer-events:none;transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .4s ease}
   body.split #look{opacity:1;transform:none;pointer-events:auto}
+  body.menu #look,body.menu #tray{opacity:0!important;pointer-events:none!important}   /* menu open: what you dropped steps aside so it never covers the menu (Cody 12-13) */
   @media (max-width:520px),(max-height:330px){   /* small window: just the card, smaller, no words around it */
     :root{--S:clamp(48px,20vmin,72px)}
     html body #look .file{font-size:0;gap:0} html body #look .file b{width:70%;font-size:9px} html body #look .st,html body #look .n{display:none}
@@ -555,6 +556,18 @@
     border-radius:999px;padding:11px 18px}
   #approve .ap-no{background:transparent;color:#1d1c19;box-shadow:inset 0 0 0 1.5px #c9c3b6}
   #approve .ap-yes{background:#1d1c19;color:#fff}
+  /* To copy: something he handed you to paste. Same card, a lighter backdrop (nothing is waiting on it) */
+  #copyCard{position:fixed;inset:0;z-index:59;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);padding:16px}
+  #copyCard[hidden]{display:none}
+  #copyCard .ap{width:min(420px,100%);max-height:calc(100vh - 32px);overflow:auto;background:#f4f1ea;color:#1d1c19;border-radius:14px;
+    box-shadow:0 18px 50px rgba(0,0,0,.5);padding:20px 20px 16px;font:14px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif}
+  #copyCard .ap-hd{font-size:17px;font-weight:600;line-height:1.25}
+  #copyCard .ap-cmd{margin-top:12px;padding:12px;border-radius:8px;background:#e6e1d6;font:12.5px/1.5 Menlo,ui-monospace,monospace;
+    white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;color:#2a2925;user-select:text;-webkit-user-select:text;cursor:text}
+  #copyCard .ap-ft{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+  #copyCard button{-webkit-appearance:none;appearance:none;border:0;cursor:pointer;font:600 14px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;border-radius:999px;padding:11px 18px}
+  #copyCard .cp-close{background:transparent;color:#1d1c19;box-shadow:inset 0 0 0 1.5px #c9c3b6}
+  #copyCard .cp-copy{background:#1d1c19;color:#fff;min-width:92px}
 </style>
 </head>
 <body data-state="idle">
@@ -1193,29 +1206,55 @@ function ramp(g, to, secs) {
 const hold = (() => {
   const FILES = ['assets/hold-smoke.mp3', 'assets/hold-too-late.mp3', 'assets/hold-ballad.mp3'];
   const LEVEL = .3;   // the mixes sit ~3 dB under his voice at full; this puts them ~10 dB under
+  const FADE_IN = 3;
   const buf = [], loading = [], at = [0, 0, 0];
-  let g, src = null, playing = -1, startedAt = 0, turn = -1, on = false, since = 0;
-  const load = i => loading[i] ||= fetch(FILES[i]).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b))
+  let cur = null, playing = -1, startedAt = 0, turn = -1, on = false, since = 0;
+  // its own audio context with a big output buffer ('playback'): his voice and the mic keep the fast one (ac).
+  // In one shared low-latency context the music blipped whenever the window was busy drawing his face.
+  let hc = null;
+  const ctx = () => {
+    if (!hc) { try { hc = new AudioContext({ latencyHint: 'playback' }); plog(`hold music: own context, ${hc.sampleRate} Hz, buffer ${Math.round((hc.baseLatency || 0) * 1000)}ms`); } catch (e) { hc = ac; } }
+    if (hc.state !== 'running') hc.resume().catch(() => {});
+    return hc;
+  };
+  const load = i => loading[i] ||= fetch(FILES[i]).then(r => r.arrayBuffer()).then(b => ctx().decodeAudioData(b))
     .then(b => { buf[i] = b; }).catch(e => plog('hold music: could not load ' + FILES[i] + ' ' + e));
   const mode = () => [0, 1, 2, 3, 4].includes(prefs.hold) ? prefs.hold : 1;
-  function play(i, from) {
-    const s = ac.createBufferSource(); s.buffer = buf[i]; s.connect(g);
-    s.onended = () => {   // a mix ran out mid-wait: the next one (Take turns) or the same one again
-      if (src !== s || !on) return;
+  // Each play gets its OWN volume knob, faded from a level we track ourselves (not gain.value, which WebKit can
+  // report stale mid-ramp). A fade-out never shares a knob with the next fade-in, so neither can cut the other
+  // off: that sudden jump to silence was the blip when the music faded out.
+  const level = v => !v ? 0 : v.out ? 0 : Math.min(1, Math.max(0, (hc.currentTime - v.t0) / FADE_IN)) * LEVEL;
+  function play(i, from, fadeIn) {
+    const t = hc.currentTime, g = hc.createGain(), s = hc.createBufferSource();
+    s.buffer = buf[i]; s.connect(g).connect(hc.destination);
+    const v = { s, g, t0: fadeIn ? t : t - FADE_IN, out: false };
+    g.gain.setValueAtTime(fadeIn ? 0 : LEVEL, t);
+    if (fadeIn) g.gain.linearRampToValueAtTime(LEVEL, t + FADE_IN);
+    s.onended = () => {   // a mix ran out mid-wait: the next one (Take turns) or the same one again, at full level (each mix fades itself in)
+      g.disconnect();
+      if (cur !== v || !on) return;
       at[i] = 0; const k = mode() === 1 ? (turn = (turn + 1) % 3) : i;
-      if (buf[k]) play(k, 0); else load(k).then(() => on && src === s && play(k, 0));
+      if (buf[k]) play(k, 0, false); else load(k).then(() => on && cur === v && play(k, 0, false));
     };
-    src = s; playing = i; startedAt = ac.currentTime - from; s.start(0, from);
+    cur = v; playing = i; startedAt = t - from; s.start(t, from);
   }
   function start(i) {
-    if (!g) { g = ac.createGain(); g.connect(ac.destination); }
-    g.gain.cancelScheduledValues(ac.currentTime); g.gain.setValueAtTime(0, ac.currentTime);
-    play(i, mode() === 1 ? 0 : at[i] % buf[i].duration); ramp(g, LEVEL, 3);
+    ctx();
+    play(i, mode() === 1 ? 0 : at[i] % buf[i].duration, true);
+    setTimeout(() => {   // its own context never started (no click to unlock it): fall back to the main one, which is running
+      if (hc === ac || hc.state === 'running') return;
+      plog('hold music: own context stuck ' + hc.state + ', using the main one');
+      const k = playing; try { cur?.s.stop(); } catch (e) {} cur = null; playing = -1; hc = ac;
+      if (on && k >= 0) start(k);
+    }, 2000);
   }
   function stop(secs) {
-    if (!src) return;
-    at[playing] = ac.currentTime - startedAt;   // where a picked mix picks up next time
-    ramp(g, 0, secs); const s = src; src = null; playing = -1; s.stop(ac.currentTime + secs + .05);
+    const v = cur; if (!v) return;
+    at[playing] = hc.currentTime - startedAt;   // where a picked mix picks up next time
+    const t = hc.currentTime, from = level(v);
+    v.out = true; cur = null; playing = -1;
+    v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(from, t); v.g.gain.linearRampToValueAtTime(0, t + secs);
+    try { v.s.stop(t + secs + .1); } catch (e) {}
   }
   setInterval(() => {
     if (!ac) return;
@@ -2684,17 +2723,40 @@ async function pollCtl() {
 setInterval(pollCtl, 2000);
 
 /* ---------------- Allow? ----------------
-   Claude Code has no Terminal here, so when it must ask first (deleting files, pushing code) it asks this window
+   Claude Code has no Terminal here, so when it must ask first (deleting files) it asks this window
    (tools/approve-mcp.py -> /api/approve/ask). The card shows what and why; he says so out loud once; a Mac
    notification goes out too, in case his window is behind something. Unanswered for 10 min = not allowed. */
 const apBox = document.createElement('div'); apBox.id = 'approve'; apBox.hidden = true; document.body.append(apBox);
 apBox.addEventListener('click', e => e.stopPropagation());
 apBox.addEventListener('keydown', e => e.stopPropagation());   // Esc / M / typing keys don't reach him behind the card
 let apShown = '', apTold = new Set();
+/* To copy: tools/copy.sh put it on the clipboard already; the card shows what, with Copy to put it back */
+const cpBox = document.createElement('div'); cpBox.id = 'copyCard'; cpBox.hidden = true; document.body.append(cpBox);
+cpBox.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') cpBox.hidden = true; });
+cpBox.addEventListener('click', e => { e.stopPropagation(); if (e.target === cpBox) cpBox.hidden = true; });   // click outside the card closes it
+let cpSeen = localStorage.getItem('lennyCopySeen') || '';
+function showCopy(c) {
+  if (!c || c.id === cpSeen) return;
+  cpSeen = c.id; try { localStorage.setItem('lennyCopySeen', c.id); } catch (e) {}
+  cpBox.innerHTML = `<div class="ap" role="dialog" aria-label="To copy">
+    <div class="ap-hd">${escH(c.label || 'To copy')}</div>
+    <div class="ap-cmd">${escH(c.text)}</div>
+    <div class="ap-ft"><button class="cp-close" type="button">Close</button><button class="cp-copy" type="button">Copied</button></div></div>`;
+  const b = cpBox.querySelector('.cp-copy');
+  b.onclick = () => fetch('/api/copy/again', { method: 'POST', body: JSON.stringify({ id: c.id }) })
+    .then(x => { b.textContent = x.ok ? 'Copied' : 'Select it'; }).catch(() => { b.textContent = 'Select it'; });
+  setTimeout(() => { if (b.isConnected) b.textContent = 'Copy'; }, 2500);   // it's on the clipboard already; after a moment the button offers to copy again
+  cpBox.querySelector('.cp-close').onclick = () => { cpBox.hidden = true; };
+  cpBox.hidden = false;
+  document.body.classList.remove('menu');
+  if (APP && document.body.classList.contains('mini')) APP.postMessage({ mini: false });
+  plog(`copy card: ${c.label || ''} (${c.text.length} chars)`);
+}
 async function pollApprove() {
   const r = await fetch('/api/approve', { method: 'POST', body: '{}' }).then(x => x.json()).catch(() => null);
+  if (r?.copy) showCopy(r.copy);
   const w = r?.waiting || [];
-  if (!w.length) { if (apShown) { apBox.hidden = true; apBox.replaceChildren(); apShown = ''; } return; }
+  if (!w.length) { if (!apBox.hidden) { apBox.hidden = true; apBox.replaceChildren(); } apShown = ''; return; }   // answered (or gone): the card closes
   const a = w[0];
   if (apShown === a.id) return;
   apShown = a.id;
@@ -2710,7 +2772,8 @@ async function pollApprove() {
     apBox.querySelectorAll('button').forEach(b => b.disabled = true);
     plog(`approve: ${allow ? 'allowed' : 'not allowed'}: ${a.command.slice(0, 120)}`);
     fetch('/api/approve', { method: 'POST', body: JSON.stringify({ id: a.id, allow }) })
-      .then(x => x.json()).then(() => { apShown = ''; pollApprove(); }).catch(() => { apShown = ''; });
+      .then(x => x.json()).then(() => { apBox.hidden = true; apBox.replaceChildren(); apShown = ''; pollApprove(); })
+      .catch(() => { apShown = ''; apBox.querySelectorAll('button').forEach(b => b.disabled = false); });   // didn't reach the server: click again
   };
   apBox.querySelector('.ap-yes').onclick = () => answer(true);
   apBox.querySelector('.ap-no').onclick = () => answer(false);
@@ -2721,7 +2784,9 @@ async function pollApprove() {
     apTold.add(a.id);
     plog(`approve: asked: ${a.tool}: ${a.command.slice(0, 120)}`);
     fetch('/api/notify', { method: 'POST', body: JSON.stringify({ title: `${who} needs your OK`, text: plain }) }).catch(() => {});
-    if (!speaking && !muted) speak('I need your OK before I go on. It’s on my window.');
+    // "I need your OK to push staging to GitHub." from Claude Code's own step description
+    const w0 = (a.what || '').trim().replace(/[.\s]+$/, ''), lower = /^[A-Z][a-z]/.test(w0) ? w0[0].toLowerCase() + w0.slice(1) : w0;
+    if (!speaking && !muted) speak(lower ? `I need your OK to ${lower}.` : 'I need your OK before I go on. It’s on my window.');
   }
 }
 setInterval(pollApprove, 1000);
