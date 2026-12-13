@@ -756,6 +756,7 @@ const Side = (() => {
     const refit = () => { const r = el.querySelector('.trows'), f = el.querySelector('.foot'); if (APP && r && f) APP.postMessage({ fit: Math.ceil(r.getBoundingClientRect().bottom + 12 + f.offsetHeight) }); };
     const music = await fetch('/api/music').then(r => r.json()).catch(() => []);
     const ears = await fetch('/api/ears').then(r => r.json()).catch(() => ({}));
+    const model = await fetch('/api/model').then(r => r.json()).catch(() => ({}));
     el.replaceChildren(h('h4', {}, 'Settings'), h('div', { class: 'trows' },
       line(['Speaking pace', 'How fast he talks.'], choice([['Slower', .75], ['Natural', .85], ['Faster', 1]], p.tts?.[who]?.speed ?? .85, v => post({ speed: v }))),
       line(['Answers', 'Anyone talking: he hears everything and works out from what’s said whether it’s meant for him, so talking to someone else in the room won’t set him off. Only when called: he answers only when you say his name.'], choice([['Anyone talking', 0], ['Only when called', 1]], (p.nameOnly ?? false) ? 1 : 0, v => post({ nameOnly: v }))),
@@ -763,6 +764,9 @@ const Side = (() => {
         [[0, 'Fetching, Searching, Mapping…'], [3, 'Loading'], [4, 'Processing'], [5, 'Thinking'], [6, 'Computing'], [7, 'Running'], [8, 'Queued'], [9, 'Compiling'], [1, 'One moment, Hang on (human)'], [2, 'My own words']]
           .map(([v, t]) => h('option', { value: v, selected: (p.think ?? 0) === v }, t)))),
       own,
+      line(['Brain', 'Which Claude model does the thinking and the work. Default: whatever your Claude Code is set to. Opus: smartest, slowest, uses your plan fastest. Sonnet: a good middle. Haiku: fastest and lightest, best for quick talk, weaker on real work. Takes effect from your next sentence.'],
+        h('select', { 'aria-label': 'Which Claude model his brain uses', onchange: e => fetch('/api/model', { method: 'POST', body: JSON.stringify({ model: e.target.value }) }) },
+          [['', 'Your Claude Code default'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']].map(([v, t]) => h('option', { value: v, selected: (model.model || '') === v }, t)))),
       line(['Hearing', 'How loud speech has to be before he listens. Keen catches quiet voices. Strict ignores background talk and the TV.'], choice([['Keen', .35], ['Normal', .5], ['Strict', .8]], p.sens ?? .5, v => post({ sens: v }))),
       ears.key && line(['Hearing with', 'Mac: your Mac turns your voice into text, free, and your words show up as you talk. ElevenLabs: better in a noisy room, uses your ElevenLabs credits, and your words show up only after you stop.'], choice([['Mac (free)', 0], ['ElevenLabs (uses credits)', 1]], ears.scribe ? 1 : 0, v => fetch('/api/ears', { method: 'POST', body: JSON.stringify({ scribe: !!v }) }))),
       line(['Mic boost', 'Makes a quiet mic louder. Turn it up if he misses what you say, down if he picks up the room.'], choice([['Off', 1], ['Low', 1.6], ['Medium', 2.5], ['High', 4]], p.boost ?? 1.6, v => post({ boost: v }))),

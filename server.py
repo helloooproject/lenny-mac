@@ -100,6 +100,16 @@ KEY = real_key(env_val("ELEVENLABS_API_KEY"))  # optional: without it Lenny runs
 # Hearing: the Mac's free engine, or ElevenLabs Scribe (paid, much more accurate). Off unless they choose it:
 # Tune > Hearing with, or LENNY_EARS=scribe in .env. Only possible with a key.
 EARS_FILE = ROOT / "ears.txt"
+MODEL_FILE = ROOT / "model.txt"  # Settings > Brain: which Claude model his brain runs ('' = your Claude Code default)
+MODELS = ("opus", "sonnet", "haiku")
+
+
+def brain_model():
+    try:
+        m = MODEL_FILE.read_text().strip()
+    except OSError:
+        return ""
+    return m if m in MODELS else ""
 
 
 def scribe_ears():
@@ -823,7 +833,12 @@ def brain_proc():
     sid, old, key = brain_session()
     pr = _brain["proc"]
     who = json.dumps(crew_member(key))
-    char_v = (_mtime(ROOT / "prompt.md"), _mtime(ROOT / "LENNY_CONTEXT.md"), _mtime(ROOT / "HOW-I-WORK.md"))
+    char_v = (
+        _mtime(ROOT / "prompt.md"),
+        _mtime(ROOT / "LENNY_CONTEXT.md"),
+        _mtime(ROOT / "HOW-I-WORK.md"),
+        brain_model(),
+    )
     if pr and pr.poll() is None and _brain["sid"] == sid and _brain.get("who") == who:
         if _brain.get("char_v") == char_v:
             return pr
@@ -892,10 +907,12 @@ def brain_proc():
         "Bash(rm:*)",
         "Bash(sudo:*)",
     ]
+    if brain_model():  # Settings > Brain; none = whatever their Claude Code is set to
+        cmd += ["--model", brain_model()]
     cmd += ["--resume", sid] if old else ["--session-id", sid]
     err = _append(BRAIN_ERR)
     err.write(
-        f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} brain start: thread {name}, {'resume' if old else 'new'} {sid}\n"
+        f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} brain start: thread {name}, {'resume' if old else 'new'} {sid}, model {brain_model() or 'default'}\n"
     )
     err.flush()
     try:
@@ -2059,6 +2076,8 @@ class H(SimpleHTTPRequestHandler):
         if not path.startswith("/api/") and not static_ok(path):
             return self.send_error(404)
         try:
+            if path == "/api/model":  # Settings > Brain
+                return self.send_json({"model": brain_model()})
             if path == "/api/ears":  # Tune > Hearing: is Scribe possible (a key), and is it on
                 return self.send_json({"key": bool(KEY), "scribe": scribe_ears()})
             if path == "/api/voice":  # which voice he's using, and whether better Mac voices are installed
@@ -2356,6 +2375,12 @@ class H(SimpleHTTPRequestHandler):
                 return
             if self.path == "/api/stop":  # the stop button
                 return self.send_json(stop_all())
+            if (
+                self.path == "/api/model"
+            ):  # Settings > Brain: {model: opus|sonnet|haiku|''}; the next turn restarts him on it
+                m = str(json.loads(raw or b"{}").get("model") or "")
+                MODEL_FILE.write_text(m if m in MODELS else "")
+                return self.send_json({"model": brain_model()})
             if self.path == "/api/ears":  # Tune > Hearing: {scribe: true|false}, kept in ears.txt
                 EARS_FILE.write_text("scribe" if json.loads(raw or b"{}").get("scribe") else "mac")
                 return self.send_json({"key": bool(KEY), "scribe": scribe_ears()})
