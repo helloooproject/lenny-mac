@@ -58,8 +58,17 @@ for line in sys.stdin:
     i, meth = m.get("id"), m.get("method")
     if meth == "initialize":
         v = (m.get("params") or {}).get("protocolVersion", "2024-11-05")
-        send({"jsonrpc": "2.0", "id": i, "result": {"protocolVersion": v, "capabilities": {"tools": {}},
-                                                     "serverInfo": {"name": "lenny_approve", "version": "1"}}})
+        send(
+            {
+                "jsonrpc": "2.0",
+                "id": i,
+                "result": {
+                    "protocolVersion": v,
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "lenny_approve", "version": "1"},
+                },
+            }
+        )
     elif meth == "tools/list":
         send({"jsonrpc": "2.0", "id": i, "result": {"tools": [TOOL]}})
     elif meth == "tools/call":
@@ -68,7 +77,10 @@ for line in sys.stdin:
         out = (
             {"behavior": "allow", "updatedInput": a.get("input") or {}}
             if r.get("allow")
-            else {"behavior": "deny", "message": r.get("message") or "They said no. Don't retry it; ask them what to do instead."}
+            else {
+                "behavior": "deny",
+                "message": r.get("message") or "They said no. Don't retry it; ask them what to do instead.",
+            }
         )
         send({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": json.dumps(out)}]}})
     elif i is not None:  # ping and anything else that wants an answer

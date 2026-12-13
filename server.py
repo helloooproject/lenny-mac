@@ -2353,7 +2353,10 @@ class H(SimpleHTTPRequestHandler):
                 return self.send_json({"error": "bad request size"}, 413)
             raw = self.rfile.read(n)
             # the tools-only routes need the token the server gave its own processes (see TOKEN)
-            if self.path in ("/api/job", "/api/thread", "/api/approve/ask") and self.headers.get("X-Lenny-Token") != TOKEN:
+            if (
+                self.path in ("/api/job", "/api/thread", "/api/approve/ask")
+                and self.headers.get("X-Lenny-Token") != TOKEN
+            ):
                 return self.send_json({"error": "forbidden"}, 403)
             if self.path == "/api/approve/ask":  # tools/approve-mcp.py: wait for their click (token-gated above)
                 b = json.loads(raw or b"{}")
@@ -2373,15 +2376,24 @@ class H(SimpleHTTPRequestHandler):
                     _approvals.pop(a["id"], None)
                 cmd = str(a["input"].get("command") or a["input"].get("file_path") or "")[:300]
                 with _append(ROOT / "hands.log") as f:
-                    f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\tapprove\t{a['tool']}: {cmd}\t->\t"
-                            f"{'allowed' if a['allow'] else ('not allowed' if got else 'no answer')}\n")
+                    f.write(
+                        f"{time.strftime('%Y-%m-%d %H:%M:%S')}\tapprove\t{a['tool']}: {cmd}\t->\t"
+                        f"{'allowed' if a['allow'] else ('not allowed' if got else 'no answer')}\n"
+                    )
                 if a["allow"]:
                     return self.send_json({"allow": True})
-                return self.send_json({"allow": False, "message": (
-                    "They said no on Lenny's window. Don't retry it or work around it; tell them in a sentence what you "
-                    "wanted to do and ask what they'd like instead." if got else
-                    "Nobody answered on Lenny's window for 10 minutes, so it wasn't run. Tell them it's waiting for their "
-                    "OK and ask again only when they say so.")})
+                return self.send_json(
+                    {
+                        "allow": False,
+                        "message": (
+                            "They said no on Lenny's window. Don't retry it or work around it; tell them in a sentence what you "
+                            "wanted to do and ask what they'd like instead."
+                            if got
+                            else "Nobody answered on Lenny's window for 10 minutes, so it wasn't run. Tell them it's waiting for their "
+                            "OK and ask again only when they say so."
+                        ),
+                    }
+                )
             if self.path == "/api/approve":  # his window: {} = what's waiting; {id, allow} = their answer
                 b = json.loads(raw or b"{}")
                 with _approvals_lock:
@@ -2390,10 +2402,16 @@ class H(SimpleHTTPRequestHandler):
                         a["allow"] = bool(b.get("allow"))
                         a["ev"].set()
                     waiting = [
-                        {"id": a["id"], "who": a["who"], "tool": a["tool"],
-                         "command": str(a["input"].get("command") or a["input"].get("file_path") or "")[:2000],
-                         "what": str(a["input"].get("description") or "")[:300], "at": a["at"]}
-                        for a in _approvals.values() if not a["ev"].is_set()
+                        {
+                            "id": a["id"],
+                            "who": a["who"],
+                            "tool": a["tool"],
+                            "command": str(a["input"].get("command") or a["input"].get("file_path") or "")[:2000],
+                            "what": str(a["input"].get("description") or "")[:300],
+                            "at": a["at"],
+                        }
+                        for a in _approvals.values()
+                        if not a["ev"].is_set()
                     ]
                 return self.send_json({"waiting": sorted(waiting, key=lambda x: x["at"])})
             if self.path == "/api/pagelog":  # the window's own errors and mic/voice events -> page.log (for diagnosing)
