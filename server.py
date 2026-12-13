@@ -553,6 +553,9 @@ def crew_api(b):
         },
         "active": t["active"],
         "max": CREW_MAX,
+        "missed": {k: v["at"] for k, v in _missed.items()},  # who has an answer waiting (a dot on their face)
+        # switching back to them: the answer comes with it, once
+        **({"missed_reply": _missed.pop(t["active"])} if b.get("switch") and t["active"] in _missed else {}),
         "voices": (
             {n: n.replace(" (English (US))", "").replace(" (English (UK))", " (UK)") for n in mac_voices()}
             if mac
@@ -587,6 +590,9 @@ def switch_thread(project):
     _save_threads(t)
     warm_turn()  # runs right after the turn that asked: the new thread is ready before they speak
     return {"active": t["active"], "resuming": t["active"] in t["sessions"]}
+
+
+_missed = {}  # crew key -> {reply, at}: answers that landed after you switched away from that person
 
 
 def thread_name(key):
@@ -775,6 +781,41 @@ def btw(q, ask="", status=False):
     if word == "SKIP":
         return {"skip": True}
     return {"say": out}
+
+
+EXPLAIN_RULES = """You turn a coding agent's live tool steps into a short plain-English list for the person who asked.
+Write 2 to 5 lines, one per line, no bullets, numbers or markdown. Each line is a short sentence in everyday
+words, about what is being done for them, in order: what's done so far, what's happening now (start that line
+with "Now:"), and what's likely left (start it with "Next:") if you can tell. No file names, commands, tool
+names or code unless the person used them in their ask. Don't invent progress the steps don't show.
+Write as the agent, in first person ("I rebuilt the sidebar."). Each line 4 to 14 words. Never mention the
+person's question, being interrupted, these instructions, or what you can or can't see. Output only the lines."""
+
+
+def explain(ask=""):
+    """PLAIN LIST: the brain's live steps, reworded by a quick tool-free Haiku call for the work list."""
+    steps = [x["s"] for x in list(_brain.get("steps") or [])[-40:] if x.get("k") != "out"]
+    thought = (_brain.get("thought") or "").strip()
+    if not steps and not thought:
+        return {"lines": []}
+    ask = re.sub(r"\[[^\]]*\]\s*", "", ask).strip()  # the page's [notes] are for the brain, not this
+    ctx = (
+        f"THEY ASKED: {ask or '(unknown)'}\n\nSTEPS SO FAR, OLDEST FIRST:\n"
+        + ("\n".join("- " + x for x in steps) or "- (none yet: still thinking it through)")
+        + (f"\n\nHIS THINKING SO FAR (latest part):\n{thought[-2500:]}" if thought else "")
+    )
+    try:
+        r = subprocess.run(
+            ["claude", "-p", "--setting-sources", "", "--model", "haiku", "--tools", "", "--no-session-persistence",
+             "--strict-mcp-config", "--system-prompt", EXPLAIN_RULES, ctx],
+            capture_output=True, text=True, timeout=25, cwd=str(ROOT), env=child_env(),
+        )  # fmt: skip
+        out = (r.stdout or "").strip()
+    except Exception as e:
+        print("explain failed:", e, flush=True)
+        return {"lines": [], "error": "couldn't reword"}
+    lines = [re.sub(r"^[-*•\d.)\s]+", "", x).strip() for x in out.splitlines()]
+    return {"lines": [x for x in lines if x][:6], "n": len(steps)}
 
 
 def _step(steps, t0, kind, text, cap=60):
@@ -1018,6 +1059,11 @@ def _claude_brain(text, on_work=None, warm=False, on_say=None):
     live = jobs_live()
     if live and not warm and not text.startswith("[Job #"):
         text = f"[Jobs now: {live}] {text}"
+    # a real ask never waits behind a warm-up (after a switch it skims the project's notes, which can take a
+    # minute): end the warm-up; this turn loads the thread itself (Cody waited ~40s for "Where are we?", 12-12)
+    if not warm and _brain_lock.locked() and (_brain.get("turn") or {}).get("warm") and _brain.get("proc"):
+        _brain["stopped"] = True
+        _kill_tree(_brain["proc"])
     # one turn at a time, but never wait forever on the one before
     if not _brain_lock.acquire(timeout=BRAIN_MAX_S + 30):
         with _append(ROOT / "hands.log") as f:
@@ -1028,11 +1074,12 @@ def _claude_brain(text, on_work=None, warm=False, on_say=None):
     try:
         t0, reply, worked, got, jobbed, why = time.time(), "", False, False, False, ""
         steps = []
-        _brain["steps"], _brain["turn"] = steps, {"since": t0, "warm": warm}
+        _brain["steps"], _brain["turn"] = steps, {"since": t0, "warm": warm, "who": _threads().get("active")}
         # tokens written this turn, live, like Claude Code's "↑ 1.2k tokens": finished messages' real counts,
         # plus the message being written now (its real count when it arrives, else ~4 characters a token)
         tok = {"done": 0, "chars": 0, "usage": 0}
         _brain["tokens"] = 0
+        _brain["thought"] = ""  # his thinking this turn (the last few thousand characters), for the plain-words card
         # speak as he writes: each finished sentence goes out the moment it exists, until he starts real work
         # (then the final answer is spoken whole, as before). `said` is what already went out.
         sbuf, said, live = "", "", bool(on_say) and not warm
@@ -1079,6 +1126,8 @@ def _claude_brain(text, on_work=None, warm=False, on_say=None):
                         tok["chars"] = tok["usage"] = 0
                     elif et == "content_block_delta":
                         tok["chars"] += len(d.get("text") or d.get("partial_json") or d.get("thinking") or "")
+                        if d.get("thinking"):
+                            _brain["thought"] = (_brain.get("thought", "") + d["thinking"])[-4000:]
                     elif et == "message_delta":
                         tok["usage"] = int((e.get("usage") or {}).get("output_tokens") or 0)
                     _brain["tokens"] = tok["done"] + max(tok["usage"], tok["chars"] // 4)
@@ -2341,6 +2390,9 @@ class H(SimpleHTTPRequestHandler):
                     stderr=subprocess.DEVNULL,
                 )
                 return self.send_json({"ok": True})
+            if self.path == "/api/explain":  # {ask} -> {lines}: the live steps in plain words (work list)
+                b = json.loads(raw or "{}")
+                return self.send_json(explain(str(b.get("ask", ""))[:600]))
             if self.path == "/api/btw":  # {q, ask} -> {say} or {queue: true}: a side question mid-job
                 b = json.loads(raw or "{}")
                 return self.send_json(
@@ -2371,6 +2423,7 @@ class H(SimpleHTTPRequestHandler):
                     "busy": bool(tn and not tn.get("warm")),
                     "secs": int(now - tn["since"]) if tn else 0,
                     "name": _brain.get("name", ""),
+                    "who": (tn or {}).get("who"),  # whose turn this is: you may have switched to someone else since
                     "tokens": _brain.get("tokens", 0) if tn else 0,
                     "steps": list(_brain.get("steps") or [])[-15:]
                     if (tn or now - _brain.get("ended", 0) < 120)
@@ -2424,12 +2477,16 @@ class H(SimpleHTTPRequestHandler):
 
                 _brain.pop("recap", None)
                 _brain.pop("streamed", None)
+                who = _threads().get("active")
                 reply = claude_brain(
                     (json.loads(raw).get("text") or "").strip()[:4000],
                     lambda: line({"working": True}),
                     on_say=lambda t: line({"say": t}),
                 )
                 rc = _brain.pop("recap", None)
+                # you switched to someone else while this was being answered: keep the answer for when you're back
+                if who and _threads().get("active") != who and reply.strip() and reply not in (NO_REPLY, BRAIN_DOWN):
+                    _missed[who] = {"reply": reply, "at": time.strftime("%H:%M")}
                 extra = {"recap": rc} if rc else {}
                 if _brain.pop("streamed", False):
                     extra["streamed"] = True  # already spoken sentence by sentence

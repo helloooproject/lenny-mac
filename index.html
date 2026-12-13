@@ -122,7 +122,8 @@
   .ctrl{position:absolute;right:0;bottom:0;display:flex;flex-direction:column;align-items:flex-end;gap:7px;white-space:nowrap;
     opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s linear .25s}
   body.menu .ctrl{opacity:1;visibility:visible;transition:opacity .25s ease}
-  body.menu .ctrl{bottom:26px}   /* menu open: Tune/Terminal/Help sit above the mic + minimize row, never on it */
+  body.menu .ctrl{position:static}   /* menu open: in the flow, so they sit on the bottom line and step up only while the mic row shows (a fixed lift left them floating, Cody 12-12) */
+  .row > *{margin-top:7px}
   .vol{display:flex;align-items:center;gap:8px}
   .vol[hidden]{display:none}
   .vol .k{width:38px;text-align:right;color:var(--y-dim)}
@@ -392,6 +393,19 @@
   .rc-body details{margin-top:12px;font-size:12px;color:rgba(27,19,13,.65)}
   .rc-body summary{cursor:pointer}
   .rc-body ol{margin:6px 0 0 18px}
+  /* the Working card: one family, three sizes, two inks, no lines */
+  .wk{display:flex;flex-direction:column;gap:18px}
+  .wk .wk-sec h5{margin:0 0 5px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:rgba(27,19,13,.45)}
+  .wk .wk-sec p{margin:0;font-size:14px;line-height:1.45;color:rgba(27,19,13,.75)}
+  .wk .wk-sec p + p{margin-top:4px}
+  .wk .wk-sec p.wk-now{font-size:16px;line-height:1.4;font-weight:500;color:#1b130d}
+  .wk .wk-sec p.wk-now.wait{color:rgba(27,19,13,.45);font-weight:400}
+  .wk .wk-sec p.wk-ask{color:rgba(27,19,13,.55);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .wk .wk-qi{display:flex;align-items:baseline;gap:10px} .wk .wk-qi + .wk-qi{margin-top:4px} .wk .wk-qi p{flex:1}
+  .wk .qx{background:none;border:0;padding:0 2px;cursor:pointer;color:rgba(27,19,13,.35);font-size:16px;line-height:1} .wk .qx:hover{color:#1b130d}
+  .wk details summary{list-style:none;cursor:pointer} .wk details summary::-webkit-details-marker{display:none}
+  .wk details summary h5{margin:0} .wk details summary:hover h5{color:#1b130d} .wk details[open] summary h5{margin-bottom:5px}
+  .wk .wk-sec p.wk-step{font-size:13px;color:rgba(27,19,13,.55)}
   .side h4{font-size:13px;font-weight:500;line-height:1.2;display:flex;gap:6px;align-items:baseline}
   .side h4 span{font-size:11px;font-weight:400;color:var(--y-dim)}
   .side .stack{margin-top:26px;display:flex;flex-direction:column;gap:22px}
@@ -497,6 +511,12 @@
   .wlog li .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .wlog li.text .s{color:var(--y-dim);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .wlog .res{margin-top:6px;color:var(--y-dim)}
+  .wlog .plain{list-style:none;margin-top:8px;display:flex;flex-direction:column;gap:5px;line-height:1.35}
+  .wlog .plain li{display:block;color:var(--y-dim)}
+  .wlog .plain li.now{color:var(--y)}
+  .wlog .plain.none{color:var(--y-faint)}
+  .wlog details.raw{margin-top:8px} .wlog details.raw summary{cursor:pointer;color:var(--y-faint);font-size:11px;list-style:none}
+  .wlog details.raw summary:hover{color:var(--y-dim)}
   .wlog .none{color:var(--y-dim)}
   .wlog .ft{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:12px}
   .wlog .ft .stopw{display:flex;align-items:center;gap:6px}
@@ -519,6 +539,7 @@
   #statline #reel li.now{max-width:min(46ch,calc(100vw - 28px));font-size:12px;filter:none}
   #statline #reel li.now::after{content:none}
   body.working .work :is(.stop,.cbadge){display:none!important}   /* the centered line has the stop and the count */
+  #cast .member.waiting .face{position:relative} #cast .member.waiting .face::after{content:"";position:absolute;top:-2px;left:22px;width:8px;height:8px;border-radius:50%;background:var(--y)}   /* an answer waiting from this person */
 </style>
 </head>
 <body data-state="idle">
@@ -586,7 +607,6 @@
 <!-- top-left in the app: "No tasks" / "Working · 1 task" when there's no Done to show -->
 <button class="tasks" id="tasks" type="button">No tasks</button>
 <div class="feed" id="feed" title="Open in Terminal"><div class="spin" id="feedSpin"></div><ol id="feedLines" aria-live="off"></ol></div>
-<i id="recapDot" hidden></i>
 
 <script type="module">
 // page.log: the window's errors and mic/voice events reach the server, so "he stopped hearing me" can be diagnosed
@@ -847,6 +867,55 @@ const Side = (() => {
       foot(btn('All recaps', () => fetch('/api/recaps', { method: 'POST', body: '{}' }), 'dim'), btn('Done', close)));
   }
 
+  // Working: what he's doing right now, in plain words (reworded by Haiku), in the same white card as Done.
+  // Opened by clicking the status line. arg = {ask, queue} from the main window (the queue lives there).
+  let workT = 0;
+  function work(arg) {
+    let a = {}; try { a = JSON.parse(arg || '{}'); } catch (e) {}
+    document.documentElement.classList.add('light');
+    const me = window.__me || {}, face = me.face === 'woman' ? 'woman' : 'lenny';
+    let lines = [], linesN = 0, linesAt = 0, asking = false, queue = (a.queue || []).slice(), rawOpen = false;
+    const when = h('div', { class: 'rc-when' }, 'Working'), body = h('div', { class: 'rc-body wk' });
+    const stopB = btn('Stop', () => { post({ stop: true }); close(); }, 'dim');
+    const termB = btn('Open in Terminal', () => fetch('/api/terminal', { method: 'POST', body: '{}' }), 'dim');
+    el.replaceChildren(
+      h('div', { class: 'rc-top' }, h('img', { class: 'rc-face', src: FACE_THUMB(face), alt: '' }),
+        h('div', {}, h('div', { class: 'rc-who' }, me.name || (face === 'woman' ? 'Leela' : 'Lenny')), when)),
+      body, foot(stopB, termB, btn('Close', close)));
+    const draw = r => {
+      const b = r?.brain || {}, steps = (b.steps || []).filter(st => st.k !== 'out'), n = steps.length;
+      const secs = b.secs || 0;
+      when.textContent = b.busy ? `Working · ${secs < 60 ? secs + 's' : Math.floor(secs / 60) + 'm ' + (secs % 60) + 's'}` : 'Finished';
+      // asked again after 4+ new steps, or every 15s while he's only thinking (no steps to go on, his thinking is)
+      if (b.busy && !asking && Date.now() - linesAt > 4000 && (!lines.length || n - linesN >= 4 || (n === linesN && Date.now() - linesAt > 15000))) {
+        linesAt = Date.now();
+        asking = true;
+        fetch('/api/explain', { method: 'POST', body: JSON.stringify({ ask: a.ask || '' }) }).then(x => x.json())
+          .then(x => { if (x.lines?.length) { lines = x.lines; linesN = n; } }).catch(() => {})
+          .finally(() => { asking = false; draw(r); });
+      }
+      rawOpen = body.querySelector('details')?.open || rawOpen;
+      // one type system (Cody 12-12: "no hierarchy, random colours and sizes"): the Now line big and dark; every other
+      // section a small grey label over 14px text; one family, three sizes (16 / 14 / 11), two inks (full / 55%)
+      const kids = [], sec = (label, ...body) => h('section', { class: 'wk-sec' }, h('h5', {}, label), ...body);
+      const tag = re => lines.filter(t => re.test(t)).map(t => t.replace(re, '').trim());
+      const now = tag(/^now:\s*/i), next = tag(/^next:\s*/i), done = lines.filter(t => !/^(now|next):/i.test(t));
+      if (lines.length) {
+        kids.push(sec('Now', h('p', { class: 'wk-now' }, now[0] || done.pop() || '')));
+        if (done.length) kids.push(sec('Done so far', done.map(t => h('p', {}, t))));
+        if (next.length) kids.push(sec('Next', next.map(t => h('p', {}, t))));
+      } else kids.push(sec('Now', h('p', { class: 'wk-now wait' }, b.busy ? 'Putting it in plain words…' : 'Nothing running.')));
+      if (a.ask) kids.push(sec('You asked', h('p', { class: 'wk-ask' }, a.ask)));
+      if (queue.length) kids.push(sec('Queued', queue.map(q => h('div', { class: 'wk-qi' }, h('p', {}, q),
+        btn('×', () => { post({ unqueue: q }); queue = queue.filter(x => x !== q); draw(r); }, 'qx')))));
+      if (n) { const d = h('details', { class: 'wk-sec' }, h('summary', {}, h('h5', {}, `Every step · ${n}`)), steps.map(st => h('p', { class: 'wk-step' }, st.k === 'text' ? st.s : plain(st.s)))); d.open = rawOpen; kids.push(d); }
+      body.replaceChildren(...kids);
+      stopB.hidden = !b.busy;
+    };
+    const poll = () => fetch('/api/working', { method: 'POST', body: '{}' }).then(x => x.json()).then(draw).catch(() => {});
+    clearInterval(workT); poll(); workT = setInterval(() => { if (el.hidden && !PANEL) return clearInterval(workT); poll(); }, 2000);
+  }
+
   function help() {
     document.documentElement.classList.add('light');   // same white card as Done
     const sec = (t, ...ps) => [h('p', { class: 'para hk' }, t), ...ps.map(x => h('p', { class: 'para' }, x))];
@@ -886,7 +955,7 @@ const Side = (() => {
   const open = name => {
     el.hidden = false;
     const [nm, arg] = (name || '').split(/:(.*)/s);   // "edit:<key>" edits that one (plain "edit" = the one you're talking to)
-    ({ new: newOne, edit, tune, mission, help, recap }[nm] || close)(arg);
+    clearInterval(workT); ({ new: newOne, edit, tune, mission, help, recap, work }[nm] || close)(arg);
   };
   // easy to close: a × in the corner (added after each render), Esc, or a click anywhere outside it
   new MutationObserver(() => {
@@ -895,6 +964,22 @@ const Side = (() => {
   if (!PANEL) addEventListener('pointerdown', e => { if (!el.hidden && !el.contains(e.target)) { e.stopPropagation(); close(); } }, true);
   return { open, close };
 })();
+
+// step names in plain words: used by the main window and the Working card (a panel window), so it lives out here
+const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+function plain(st) {   // 'Edit: index.html' -> 'Writing index.html'
+  const m = /^([^:]+):\s*(.*)$/.exec(st || ''); if (!m) return st === 'Updated its to-do list' ? 'Planning it out' : cap(st || '');
+  const [, k, v] = m;
+  if (k === 'Edit') return 'Writing ' + v.split('/').pop();
+  if (k === 'Read') return /\.(png|jpe?g|gif|webp|heic)$/i.test(v) ? 'Looking at a screenshot' : 'Reading ' + v.split('/').pop();
+  if (k === 'Search files') return 'Looking through files';
+  if (k === 'Web search') return 'Searching the web for ' + v;
+  if (k === 'Fetch') return 'Reading ' + v;
+  if (k === 'Helper') return cap(v);
+  if (k === 'Bash') return /\s/.test(v) && !/[|&;$=\/]/.test(v) && v.length > 14 ? cap(v) : 'Working in Terminal';
+  if (k === 'Chrome') return /^open /.test(v) ? 'Opening ' + v.slice(5) : 'Working in Chrome';
+  return 'Checking ' + cap(k);
+}
 
 if (PANEL) {
   $('room').remove();                                   // no video, no ears, no voice, no music in this window
@@ -1476,20 +1561,6 @@ function quietScreen() { clearTimeout(youT); $('you').classList.remove('on'); do
 $('stopBtn').addEventListener('click', () => document.body.classList.contains('busy') ? stopWork() : (hush(), quietScreen()));   // just talking: he goes quiet, no "Stopped."
 // --- the reel: plain words for what he's doing, from his live tool steps ---
 let nowStep = '', doneReq = '', curReq = '', stepT = 0, tipT = 0, secT = 0, curThumbs = [];
-const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
-function plain(st) {   // 'Edit: index.html' -> 'Writing index.html'
-  const m = /^([^:]+):\s*(.*)$/.exec(st || ''); if (!m) return st === 'Updated its to-do list' ? 'Planning it out' : cap(st || '');
-  const [, k, v] = m;
-  if (k === 'Edit') return 'Writing ' + v.split('/').pop();
-  if (k === 'Read') return /\.(png|jpe?g|gif|webp|heic)$/i.test(v) ? 'Looking at a screenshot' : 'Reading ' + v.split('/').pop();
-  if (k === 'Search files') return 'Looking through files';
-  if (k === 'Web search') return 'Searching the web for ' + v;
-  if (k === 'Fetch') return 'Reading ' + v;
-  if (k === 'Helper') return cap(v);
-  if (k === 'Bash') return /\s/.test(v) && !/[|&;$=\/]/.test(v) && v.length > 14 ? cap(v) : 'Working in Terminal';
-  if (k === 'Chrome') return /^open /.test(v) ? 'Opening ' + v.slice(5) : 'Working in Chrome';
-  return 'Checking ' + cap(k);
-}
 // what you asked, in plain words for the screen: no [tags], no "hey Lenny, um, can you", first letter up, cut at a word
 function gist(t, max = 80) {
   let s = String(t || '').replace(/^(\[[^\]]*\]\s*)+/, '').trim();
@@ -1521,6 +1592,9 @@ async function followSteps() {
   const r = await fetch('/api/working', { method: 'POST', body: '{}' }).then(r => r.json()).catch(() => null);
   const all = r?.brain?.busy ? (r.brain.steps || []) : [], tools = all.filter(x => x.k === 'tool');
   brainTok = r?.brain?.busy ? (r.brain.tokens || 0) : 0;
+  // the turn running is someone else's (you switched mid-answer): say whose, never show it as this person's work
+  const owner = r?.brain?.busy && r.brain.who && crew && r.brain.who !== crew.active ? crew.crew.find(x => x.key === r.brain.who) : null;
+  if (owner) { const p = `${owner.name} (${projName(owner)}) is finishing up`; if (p !== nowStep) { nowStep = p; drawReel(); } return; }
   drawFeed(all);
   const st = tools[tools.length - 1];
   if (st) { const p = plain(st.s); if (p !== nowStep) {
@@ -1584,7 +1658,7 @@ function busyNow(on) {
   if (on) {
     const w0 = Date.now(); $('reel').style.setProperty('--s', 0);
     secT = setInterval(() => $('reel').style.setProperty('--s', Math.floor((Date.now() - w0) / 1000)), 1000);   // the seconds after the step: proof it's moving
-    brainTok = 0; drawReel(); followSteps(); stepT = setInterval(followSteps, 1500);
+    brainTok = 0; explained = []; explainN = 0; drawReel(); followSteps(); stepT = setInterval(followSteps, 1500);
     clearInterval(statT); statTick(); statT = setInterval(statTick, 120);
     // once ever, out loud: how talking works while he's busy (taught by him, not by a label on screen)
     if (!localStorage.getItem('lennyBusyTip')) tipT = setTimeout(() => {
@@ -1610,6 +1684,9 @@ async function askClaude(text, report = false) {
     acked = true; busyNow(true); const w = nextFill();
     speak(w).then(() => setState('thinking'));
   }, FILL_MS);
+  // the status line shows whenever he's still on it after 3s, even if he already said a line ("One sec.") and is
+  // only thinking: no tool call and no filler meant no sign of life (Cody 12-12)
+  const showT = report ? 0 : setTimeout(() => { if (gen === stopGen && !brainWorking) busyNow(true); }, 3000);
   const t0 = Date.now(); let nextCheck = 30000, ci = 0;   // first 'Still on it' at 30s: at 20s it often landed a second before the answer (12-11)
   const checkin = setInterval(() => {
     const el = Date.now() - t0;
@@ -1651,7 +1728,7 @@ async function askClaude(text, report = false) {
       }
     }
   } catch (e) { console.warn('[lenny] brain', e); }
-  finally { clearTimeout(abT); clearInterval(checkin); }
+  finally { clearTimeout(abT); clearTimeout(showT); clearInterval(checkin); }
   // no answer line at all = the server or the brain failed (an empty reply is a deliberate silence): say so, never go quiet
   // (the server answers within ~90s even if the brain hangs; the client gives up at 110s so he never waits in silence)
   if (!answered && gen === stopGen) reply = "That didn't go through. Say it again?";
@@ -1720,7 +1797,7 @@ let castSig = '';
 function drawCast() {
   const c = crew, box = $('cast'); if (!c) return;
   // the 5s refresh redraws only when something changed, so a face's Change / × (or a half-done close) isn't wiped
-  const sig = JSON.stringify([c.active, c.max, c.crew.map(m => [m.key, m.name, m.face, projName(m)])]);
+  const sig = JSON.stringify([c.active, c.max, c.missed, c.crew.map(m => [m.key, m.name, m.face, projName(m)])]);
   if (sig === castSig && box.children.length) return; castSig = sig;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   box.replaceChildren();
@@ -1728,8 +1805,8 @@ function drawCast() {
   box.classList.toggle('isfull', full);
   for (const m of c.crew) {
     const on = m.key === c.active, who = `${m.name} · ${projName(m)}`;
-    const d = el('div', 'member' + (on ? '' : ' off')); d.dataset.k = m.key;
-    const b = el('button', 'face'); b.title = on ? who : `Talk to ${who}`;
+    const d = el('div', 'member' + (on ? '' : ' off') + (!on && c.missed?.[m.key] ? ' waiting' : '')); d.dataset.k = m.key;
+    const b = el('button', 'face'); b.title = on ? who : c.missed?.[m.key] ? `${who}: finished an answer while you were away` : `Talk to ${who}`;
     const t = el('span', 't'), img = el('img'); img.src = FACE_THUMB(m.face); img.alt = m.name; t.append(img);
     const l = el('span', 'lbl'); if (on) l.append(el('i')); l.append(el('span', '', projName(m)));
     b.append(t, l);
@@ -1743,7 +1820,7 @@ function drawCast() {
   if (!full) {
     const b = el('button', 'member new'); b.dataset.new = '1';
     b.append(el('span', 'plus', '+'), el('span', 'lbl', 'New')); box.append(b);
-  } else box.append(el('span', 'full', 'Close one with its × to open another'));
+  }
 }
 const crewCall = body => fetch('/api/crew', { method: 'POST', body: JSON.stringify(body || {}) }).then(r => r.json()).then(applyCrew).catch(() => null);
 crewCall();
@@ -1789,10 +1866,7 @@ $('cast').addEventListener('click', async e => {
   }
   if (pressed) { pressed = false; return; }   // that was a long press: it showed Change and ×, it isn't a switch
   if (k === crew.active) return;
-  hush(); document.body.classList.add('switching');
-  [...$('cast').children].forEach(x => x.classList.toggle('pick', x === m));
-  await crewCall({ switch: k });
-  document.body.classList.remove('switching', 'menu');
+  switchTo(k, m);
 });
 $('who').onclick = () => openPanel('edit');
 $('entry').onclick = $('menuBtn').onclick = () => document.body.classList.add('menu');
@@ -1817,7 +1891,14 @@ window.__fromPanel = msg => {
   if (msg.closed) sideOpen = null;
   if (msg.crew) crewCall();
   if (msg.speed) { prefs.tts[prefs.who] = Object.assign(vs(), { speed: +msg.speed }); save(); warmLines(); }
-  if (msg.hear) { graph(); ac.resume(); speak("I'm here. Take your time."); }
+  if (msg.hear) {   // Settings › Hear him (logged step by step: Cody 12-12 said it does nothing)
+    plog(`hear him: asked (ac ${ac.state}, speaking ${speaking}, muted ${muted}, paused ${paused})`);
+    graph(); ac.resume().catch(() => {});
+    if (speaking) hush();
+    const my = sayN + 1;
+    speak("I'm here. Take your time.").then(ok => plog('hear him: done, ' + (ok === false ? 'cut' : 'played')));
+    setTimeout(() => { if (sayN === my) plog(`hear him: after 4s ac ${ac.state}, mouth paused ${mouth.paused}, ready ${mouth.readyState}, t ${mouth.currentTime.toFixed(2)}, err ${mouth.error?.code || 0}`); }, 4000);
+  }
   if ('nameOnly' in msg) { prefs.nameOnly = !!msg.nameOnly; save(); roomMode = false; }
   if ('think' in msg || 'thinkWords' in msg) { if ('think' in msg) prefs.think = +msg.think; if ('thinkWords' in msg) prefs.thinkWords = String(msg.thinkWords).slice(0, 300); save(); fillDeck = []; warmLines(); }
   if (msg.sens) { prefs.sens = +msg.sens; save(); ears?.setOptions({ positiveSpeechThreshold: prefs.sens, negativeSpeechThreshold: prefs.sens - .15 }); }
@@ -1825,6 +1906,8 @@ window.__fromPanel = msg => {
   if (msg.vol != null) setVol(msg.vol);
   if (msg.music === 'play' && !paused) { graph(); ac.resume(); if (player.paused) play(ti); }
   if (msg.music === 'stop') stopMusic();
+  if (msg.stop) stopWork();
+  if (msg.unqueue) { const k = pending.indexOf(msg.unqueue); if (k >= 0) { pending.splice(k, 1); plog('removed from the queue: ' + gist(msg.unqueue, 80)); drawReel(); } }
 };
 // the Claude mark, bottom right while he works: the number = projects being worked on right now (General counts as one);
 // hover it for what they are, click it for the work log
@@ -1842,7 +1925,7 @@ function paintTasks() {
 }
 const openTerm = e => { e?.stopPropagation(); fetch('/api/terminal', { method: 'POST', body: '{}' }); };   // the top-left status text opens the live Terminal view
 $('tasks').onclick = openTerm;
-$('statline').addEventListener('click', e => { if (e.target.closest('.q')) { e.stopPropagation(); openLog(); return; } if (e.target.closest('.esc')) { e.stopPropagation(); stopWork(); return; } if (e.target.closest('#reel li.now, .l1')) openTerm(e); });   // queued -> the list; esc to stop -> Stop; the rest -> Terminal   // the queued count opens the list (remove from there)
+$('statline').addEventListener('click', e => { if (e.target.closest('.q')) { e.stopPropagation(); openLog(); return; } if (e.target.closest('.esc')) { e.stopPropagation(); stopWork(); return; } if (e.target.closest('#reel li.now, .l1')) { e.stopPropagation(); openWork(); } });   // anywhere on it -> the work list, in plain words (Terminal is one click from there)   // the queued count opens the list (remove from there)
 $('feed').addEventListener('click', openTerm);
 function drawBadge(js) {
   const live = js.filter(j => j.status === 'running' || j.status === 'queued');
@@ -1856,7 +1939,7 @@ function drawBadge(js) {
 // click the mark: the work log (each job's last steps, live), not the menu
 
 /* ---------------- the recap: what he did, in writing, so you never have to trust a voice ---------------- */
-const rcBox = $('recap'), rcDot = $('recapDot');
+const rcBox = $('recap'), rcDot = { hidden: true };   // the yellow 'done while away' dot is gone (Cody 12-12)
 const escH = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let lastRecap = null, rcHideT = 0;
 // the Done chip stays 15s on screen (counted from when he's in view), then Menu › Last done brings it back
@@ -1885,7 +1968,7 @@ function showRecap(r) {
   const away = document.body.classList.contains('mini') || document.hidden;
   if (!away) rcHideLater();
   if (away) {
-    rcDot.hidden = false;
+    rcDot.hidden = !r.files.length;   // the 'done while you were away' dot: only when something changed, like the chip
     fetch('/api/notify', { method: 'POST', body: JSON.stringify({ title: `${$('entryName').textContent || 'Lenny'}: done`, text: clean(r.said) }) }).catch(() => {});
   }
 }
@@ -1902,6 +1985,7 @@ function stepRow(st) {
   const s = document.createElement('span'); s.className = 's'; s.textContent = st.k === 'text' ? st.s : plain(st.s); s.title = st.s;   // plain words; hover for the raw step
   li.append(t, s); return li;
 }
+let explained = [], explainN = 0, explainBusy = false;   // the plain-words list, per turn
 function drawLog(r) {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const kids = [];
@@ -1911,7 +1995,17 @@ function drawLog(r) {
               el('span', 'st', r.brain.busy ? `working · ${r.brain.secs}s` : 'just now'));
     const ol = el('ol'); r.brain.steps.filter(st => st.k !== 'out').forEach(st => ol.append(stepRow(st)));
     b.append(hd); if (r.brain.busy && curReq) b.append(el('div', 'task', 'You asked: ' + gist(curReq, 140)));
-    b.append(ol); kids.push(b);
+    // the same steps in plain words, reworded by Claude (Haiku): asked again once 4+ new steps have landed
+    const n = r.brain.steps.filter(st => st.k !== 'out').length;
+    if (r.brain.busy && !explainBusy && (n - explainN >= 4 || (!explained.length && n))) {
+      explainBusy = true;
+      fetch('/api/explain', { method: 'POST', body: JSON.stringify({ ask: curReq }) }).then(x => x.json())
+        .then(x => { if (x.lines?.length) { explained = x.lines; explainN = n; } }).catch(() => {})
+        .finally(() => { explainBusy = false; if (!wlog.hidden) drawLog(lastWork); });
+    }
+    if (explained.length) { const pl = el('ul', 'plain'); explained.forEach(t => pl.append(el('li', /^now:/i.test(t) ? 'now' : '', t))); b.append(pl); }
+    else if (r.brain.busy) b.append(el('div', 'plain none', 'Putting it in plain words…'));
+    const raw = el('details', 'raw'); raw.open = !!wlog.querySelector('details.raw')?.open; raw.append(el('summary', '', `Every step (${n})`), ol); b.append(raw); kids.push(b);
   }
   if (pending.length) {                                   // what you asked while he was busy, in order: each one gets its turn
     const b = el('div', 'job'), hd = el('div', 'hd'), ol = el('ol');
@@ -1951,6 +2045,7 @@ async function pollLog() {
   if (r && !wlog.hidden) drawLog(r);
 }
 function openLog() { wlog.hidden = false; document.body.classList.remove('menu'); drawLog(lastWork); pollLog(); clearInterval(wlogT); wlogT = setInterval(pollLog, 2000); }
+function openWork() { openPanel('work:' + JSON.stringify({ ask: gist(curReq || '', 300), queue: pending.map(q => gist(q, 200)) })); }   // the white card, mid-screen
 function closeLog() { wlog.hidden = true; clearInterval(wlogT); }
 $('termBtn').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); fetch('/api/terminal', { method: 'POST', body: '{}' }); };
 $('cbadge').onclick = $('think').onclick = e => { e.stopPropagation(); wlog.hidden ? openLog() : closeLog(); };   // the mark over his head: each step, live
@@ -1963,7 +2058,42 @@ setInterval(async () => {
   (r.done || []).forEach(j => showRecap(j.recap));
   if (r.done && r.done.length) ask(r.done.map(j => `[Job #${j.id} finished: ${j.result}]`).join(" "), { report: true });
 }, 4000);
+
+// switch who you're talking to (a tap on a face, or "Hey Leela, …" by voice). Each person keeps their own queue:
+// what you asked one never runs as another's work (Cody 12-12: "Hey Leela, open Midjourney" landed in Lenny's queue).
+const queues = {};
+async function switchTo(k, m, txt = '') {
+  if (!crew || k === crew.active) return;
+  const midAnswer = brainBusy;   // the one you're leaving is still answering: it finishes, and is kept for when you're back
+  queues[crew.active] = pending; pending = queues[k] || []; delete queues[k];
+  hush(); document.body.classList.add('switching');
+  m = m || [...$('cast').children].find(x => x.dataset.k === k);
+  [...$('cast').children].forEach(x => x.classList.toggle('pick', x === m));
+  const r = await crewCall({ switch: k });
+  document.body.classList.remove('switching', 'menu');
+  // say who you're talking to now: a switch with no voice felt like nothing happened (Cody 12-12)
+  const me = r?.crew?.find(x => x.key === r.active);
+  if (me && !txt) {
+    graph(); ac.resume(); const p = projName(me);
+    // an answer this person finished after you switched away: said now, so nothing is lost
+    if (r.missed_reply) { const t = `${me.name} here. Before you switched, I was saying: ${r.missed_reply.reply}`; jot('lenny', clean(t)); speak(t); }
+    else speak(`${me.name} here${p && p !== 'General' ? `, on ${p}` : ''}.` + (midAnswer ? ' Give me a moment, the last one is still finishing, I’ll save it for you.' : ''));
+  }
+  if (txt) { pending.push(txt); if (midAnswer) speak(`${me?.name || 'Okay'}: got it, right after the last one finishes.`); }
+  drawReel();
+  if (!brainBusy && pending.length) { const all = pending; pending = []; ask(all.length === 1 ? all[0] : all.map((x, i) => `(${i + 1}) ${x}`).join(' ')); }
+}
+// "Hey Leela, can you…" while talking to someone else: that's for her. Only a name that's someone else's, and only one of them.
+function forOther(text) {
+  const mm = /^\s*(?:(?:hey|hi|ok(?:ay)?|yo|and)[,\s]+)?([a-z]+)\b[,.!?]?\s*(.*)$/i.exec(text || ''); if (!mm || !crew) return null;
+  const me = crew.crew.find(x => x.key === crew.active), name = mm[1].toLowerCase();
+  if (!me || me.name.toLowerCase() === name) return null;
+  const hits = crew.crew.filter(x => x.name.toLowerCase() === name);
+  return hits.length === 1 ? { key: hits[0].key, rest: mm[2].trim() } : null;
+}
 async function ask(text, { report = false } = {}) {
+  if (!report) { const o = forOther(text); if (o) { switchTo(o.key, null, o.rest); return false; } }
+  const askedOf = crew?.active;
   if (brainBusy) {
     // "what are you doing?" mid-job: answered now, from what's on screen, never queued behind the job (Cody waited 3.5 min for one, 12-12)
     // "what are you doing?": the side call says it in his own words (~3s); the plain local line only if that fails
@@ -2000,6 +2130,7 @@ async function ask(text, { report = false } = {}) {
     // the next one rolls into the main slot; the one just finished sits above it, faint, until that's done too
     if (pending.length) {
       doneReq = curReq; const was = said(curReq), all = pending; pending = [];
+      if (crew?.active !== askedOf) { setTimeout(() => ask(all.length === 1 ? all[0] : all.map((x, i) => `(${i + 1}) ${x}`).join(' ')), 50); return; }
       // what he was doing when they said it, and each line on its own: several are often separate questions, or a fix to an earlier one
       const more = all.length === 1 ? `[Said while you were busy with "${was}":] ${all[0]}`
         : `[Said while you were busy with "${was}", in order. Answer each briefly, in one reply; if a later one corrects or replaces an earlier one, go with the later:] ` + all.map((p, i) => `(${i + 1}) ${p}`).join(' ');

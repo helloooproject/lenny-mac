@@ -162,7 +162,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     var sideWeb: WKWebView?
     func openPanel(_ name: String) {
         if mini { return }
-        let isRecap = name.hasPrefix("recap")
+        let isRecap = name.hasPrefix("recap") || name.hasPrefix("work")   // Working uses the same white mid-screen card as Done
         let size = isRecap ? NSSize(width: 400, height: 460) : NSSize(width: 300, height: name == "tune" ? 500 : 400)
         panelBase = size
         if side == nil {
