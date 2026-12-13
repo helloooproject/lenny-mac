@@ -1029,6 +1029,10 @@ def _claude_brain(text, on_work=None, warm=False, on_say=None):
         t0, reply, worked, got, jobbed, why = time.time(), "", False, False, False, ""
         steps = []
         _brain["steps"], _brain["turn"] = steps, {"since": t0, "warm": warm}
+        # tokens written this turn, live, like Claude Code's "↑ 1.2k tokens": finished messages' real counts,
+        # plus the message being written now (its real count when it arrives, else ~4 characters a token)
+        tok = {"done": 0, "chars": 0, "usage": 0}
+        _brain["tokens"] = 0
         # speak as he writes: each finished sentence goes out the moment it exists, until he starts real work
         # (then the final answer is spoken whole, as before). `said` is what already went out.
         sbuf, said, live = "", "", bool(on_say) and not warm
@@ -1069,6 +1073,15 @@ def _claude_brain(text, on_work=None, warm=False, on_say=None):
                     e = ev.get("event") or {}
                     block = e.get("content_block") or {}
                     d = e.get("delta") or {}
+                    et = e.get("type")
+                    if et == "message_start":
+                        tok["done"] += max(tok["usage"], tok["chars"] // 4)
+                        tok["chars"] = tok["usage"] = 0
+                    elif et == "content_block_delta":
+                        tok["chars"] += len(d.get("text") or d.get("partial_json") or d.get("thinking") or "")
+                    elif et == "message_delta":
+                        tok["usage"] = int((e.get("usage") or {}).get("output_tokens") or 0)
+                    _brain["tokens"] = tok["done"] + max(tok["usage"], tok["chars"] // 4)
                     if live and not worked and e.get("type") == "content_block_delta" and d.get("type") == "text_delta":
                         sbuf += d.get("text") or ""
                         st = sbuf.lstrip()
@@ -2358,6 +2371,7 @@ class H(SimpleHTTPRequestHandler):
                     "busy": bool(tn and not tn.get("warm")),
                     "secs": int(now - tn["since"]) if tn else 0,
                     "name": _brain.get("name", ""),
+                    "tokens": _brain.get("tokens", 0) if tn else 0,
                     "steps": list(_brain.get("steps") or [])[-15:]
                     if (tn or now - _brain.get("ended", 0) < 120)
                     else [],
