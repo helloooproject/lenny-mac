@@ -163,6 +163,8 @@
   body.menu .work .menubtn,body.still:not(.muted):not(.paused) .work .menubtn,:is(html:not(.inapp) body:not(:hover),html.inapp:not(.hover) body) .work .menubtn{display:none}
   body.busy .work .menubtn,body[data-state=speaking] .work .menubtn{display:none}   /* Stop takes Menu's place; his name still opens the menu */
   body.busy .work .cbadge,body.busy .work .stop,body[data-state=speaking] .work .stop{display:flex}   /* Stop shows while he talks too: a way to quiet him without saying a word */
+  /* Stop and the turning mark: only while the pointer is over him, like the other controls (Cody 12-12) */
+  body.still:not(.muted):not(.paused) .work :is(.cbadge,.stop),:is(html:not(.inapp) body:not(:hover),html.inapp:not(.hover) body) .work :is(.cbadge,.stop){display:none}
   .cbadge{align-items:center;gap:6px}
   .cbadge svg{display:block}
   .cbadge [hidden]{display:none}
@@ -185,15 +187,26 @@
   #reel li{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .45s ease,transform .45s ease}
   #reel li.now{color:var(--y);font-size:13px}
   #reel li.done,#reel li.next{color:rgba(239,230,210,.5);font-size:11px}
-  #reel li.in{opacity:0;transform:translateY(6px)}
+  #reel li.in{opacity:0;transform:translateY(100%)}
+  #reel li.gone{position:absolute;opacity:0;transform:translateY(-100%)}
   #reel li.now,#reel li.done{pointer-events:auto;cursor:pointer}
   /* the feed: his last five steps, mid-screen over him while he works. Click it for the full view in Terminal */
-  .feed{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:15;margin:0;padding:12px 16px;list-style:none;width:min(420px,calc(100vw - 48px));
-    border-radius:8px;background:rgba(10,10,9,.72);font:11.5px/1.6 ui-monospace,Menlo,monospace;color:rgba(239,230,210,.55);
-    opacity:0;pointer-events:none;transition:opacity .4s ease;cursor:pointer}
-  body.feeding .feed{opacity:1;pointer-events:auto}
-  .feed li{white-space:pre;overflow:hidden;text-overflow:ellipsis}
-  .feed li.cur{color:var(--y)}
+  /* a slot reel, no box: lines roll up as they land, the newest sharp in the middle, the ones above and the spinner
+     below fading out (Cody 12-12) */
+  .feed{position:fixed;inset:0;z-index:15;--w:min(42ch,calc(75vw - 30px));--row:calc(1.3 * clamp(14px,1.35vw,20px));
+    font:clamp(14px,1.35vw,20px)/1.3 "Helvetica Neue",Helvetica,Arial,sans-serif;color:rgba(255,248,232,.92);text-shadow:none;
+    opacity:0;pointer-events:none;transition:opacity .4s ease}
+  body.feeding .feed{opacity:1}
+  body.feeding .feed > *{pointer-events:auto;cursor:pointer}
+  body.feedon #reel{display:none}   /* the feed says it all (queue count on its spinner line, full list in the work log); Show his steps off brings this back */
+  /* the spinner 8px from the top; Claude Code's lines in the middle, rolling like a slot reel: in at the bottom, out at the top */
+  .feed ol{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:var(--w);margin:0;padding:0 0 calc(var(--row) * 1.2);list-style:none;height:calc(var(--row) * 5.5);box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 30%,#000 78%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 30%,#000 78%,transparent 100%)}
+  .feed li{flex:none;height:var(--row);white-space:pre;overflow:hidden;text-overflow:ellipsis;text-align:center}
+  .feed li.cur{color:#fff}
+  .feed li.out{color:rgba(255,248,232,.72)}
+  .feed li.err{color:#e08a6a}
+  .feed .spin{position:absolute;left:50%;top:8px;transform:translateX(-50%);width:var(--w);height:var(--row);color:#ff9a6e;white-space:pre;overflow:hidden;text-overflow:ellipsis;text-align:center}
   body.mini .feed{display:none}   /* click: watch it in Terminal */
   #reel li.next{pointer-events:auto;cursor:pointer}   /* click a queued line to drop it: said to someone else, not to him */
   #reel li.next:hover{color:var(--y);text-decoration:line-through}
@@ -201,7 +214,7 @@
   /* 12-11: the mark sits top right by Stop again (with the project count) and opens the work log; the big one over his head is gone.
      What he's doing reads top left, where Done lands when he finishes. The menu owns the corners while it's open. */
   #think{display:none}
-  #reel{position:fixed;z-index:17;top:10px;left:14px;right:130px;padding:0;align-items:flex-start}
+  #reel{position:fixed;z-index:17;top:10px;left:14px;right:130px;padding:0;align-items:flex-start;height:18px;overflow:hidden}
   #reel li.now{order:-1;font-size:12px;counter-reset:s var(--s,0);text-shadow:none;filter:drop-shadow(0 1px 4px rgba(0,0,0,.8));
     background:linear-gradient(90deg,var(--y) 0%,var(--y) 40%,#fff 50%,var(--y) 60%,var(--y) 100%) 0 0/300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 2.2s linear infinite}
   #reel li.now::after{content:" · " counter(s) "s";color:rgba(239,230,210,.5);-webkit-text-fill-color:rgba(239,230,210,.5)}
@@ -291,7 +304,7 @@
   body.typing .type{opacity:1;pointer-events:auto}
   body.typing .subs{opacity:0}
   /* hover UI fades after a still pointer (WKWebView can keep :hover after the pointer leaves the window) */
-  body.still:not(.menu):not(.muted):not(.paused) .entry{opacity:0;pointer-events:none}
+  body.still:not(.menu):not(.muted):not(.paused) :is(.entry,.tasks){opacity:0!important;pointer-events:none!important}   /* the name line and the task count go with the right side when the mouse rests (!: the hover rule is more specific) */
   body.still:not(.muted):not(.paused) .row > *{display:none!important}
   .subs p.hint{color:rgba(239,230,210,.85);text-shadow:0 1px 3px rgba(0,0,0,.9)}   /* information, not a link: his caption's colour and size */
   .subs p.you{color:#cdb46a;margin-top:14px;transition:opacity .45s ease,max-height .5s ease .45s,margin-top .5s ease .45s}
@@ -550,7 +563,7 @@
 <aside class="recap" id="recap" hidden aria-label="What he did" aria-live="polite"></aside>
 <!-- top-left in the app: "No tasks" / "Working · 1 task" when there's no Done to show -->
 <button class="tasks" id="tasks" type="button">No tasks</button>
-<ol class="feed" id="feed" aria-live="off" title="Open in Terminal"></ol>
+<div class="feed" id="feed" title="Open in Terminal"><div class="spin" id="feedSpin"></div><ol id="feedLines" aria-live="off"></ol></div>
 <i id="recapDot" hidden></i>
 
 <script type="module">
@@ -750,7 +763,6 @@ const Side = (() => {
         [[0, 'Fetching, Searching, Mapping…'], [3, 'Loading'], [4, 'Processing'], [5, 'Thinking'], [6, 'Computing'], [7, 'Running'], [8, 'Queued'], [9, 'Compiling'], [1, 'One moment, Hang on (human)'], [2, 'My own words']]
           .map(([v, t]) => h('option', { value: v, selected: (p.think ?? 0) === v }, t)))),
       own,
-      line(['Show his steps', 'While he works, his last few steps show in the middle of his window, like a glance at the terminal. Click them to open the full view in Terminal.'], choice([['On', 1], ['Off', 0]], p.feed === false ? 0 : 1, v => post({ feed: !!v }))),
       line(['Hearing', 'How loud speech has to be before he listens. Keen catches quiet voices. Strict ignores background talk and the TV.'], choice([['Keen', .35], ['Normal', .5], ['Strict', .8]], p.sens ?? .5, v => post({ sens: v }))),
       ears.key && line(['Hearing with', 'Mac: your Mac turns your voice into text, free, and your words show up as you talk. ElevenLabs: better in a noisy room, uses your ElevenLabs credits, and your words show up only after you stop.'], choice([['Mac (free)', 0], ['ElevenLabs (uses credits)', 1]], ears.scribe ? 1 : 0, v => fetch('/api/ears', { method: 'POST', body: JSON.stringify({ scribe: !!v }) }))),
       line(['Mic boost', 'Makes a quiet mic louder. Turn it up if he misses what you say, down if he picks up the room.'], choice([['Off', 1], ['Low', 1.6], ['Medium', 2.5], ['High', 4]], p.boost ?? 1.6, v => post({ boost: v }))),
@@ -902,6 +914,15 @@ function sub(text, { hint = false, hold = 0 } = {}) {
   if (text && p.classList.contains('on')) return show();
   p.classList.remove('on');
   subSwap = setTimeout(show, text ? 300 : 0);
+}
+// your line goes when his does (Cody 12-12: cleaner). While his is up, yours stays; with no answer, yours fades on its own 9s
+{ let was = false;
+  new MutationObserver(() => {
+    const on = $('sub').classList.contains('on');
+    if (on && !$('sub').classList.contains('hint')) clearTimeout(youT);
+    if (was && !on) { clearTimeout(youT); $('you').classList.remove('on'); }
+    was = on;
+  }).observe($('sub'), { attributes: true, attributeFilter: ['class'] });
 }
 // captions on screen = the bottom gradient deepens under them
 new MutationObserver(() => document.body.classList.toggle('cap', $('sub').classList.contains('on') || $('you').classList.contains('on')))
@@ -1199,10 +1220,14 @@ let lastSaid = SEED;
 // his own voice coming back through the laptop speakers: if what the mic heard is mostly words he just said, it's him
 let saidRecent = [], lastSpokeEnd = 0;
 const words = t => (t.toLowerCase().match(/[a-z']+/g) || []);
+// his own voice coming back through the mic: judged on word PAIRS in his order, not loose words.
+// Loose words dropped "And what could that be?" (12-12): every one of those words was somewhere in his last answer.
 function isEcho(text) {
   const w = words(text); if (!w.length) return false;
-  const mine = new Set(saidRecent.flatMap(x => x.w));
-  return w.filter(x => mine.has(x)).length / w.length >= 0.7;
+  if (w.length < 3) return saidRecent.some(x => (' ' + x.w.join(' ') + ' ').includes(' ' + w.join(' ') + ' '));
+  const his = new Set(saidRecent.flatMap(x => x.w.slice(1).map((v, i) => x.w[i] + ' ' + v)));
+  const pairs = w.slice(1).map((v, i) => w[i] + ' ' + v);
+  return pairs.filter(b => his.has(b)).length / pairs.length >= 0.6;
 }
 // strip any [stage directions] the model writes, so he doesn't read them aloud
 function clean(t) { return (t || '').replace(/\[[^\]]*\]\s*/g, '').trim(); }
@@ -1342,7 +1367,7 @@ function follow(text, my) {
 }
 /* a sound while he talks: he drops to a murmur, not a stop. Real words then stop him (hush); a cough, a clatter
    or his own voice coming back through the speakers lets him carry on at full volume. */
-let dipped = false;
+let dipped = false, cutAt = '';   // cutAt: the line he was saying when they talked over him
 function dip(on) {
   if (on === dipped) return; dipped = on;
   if (speaking) ramp(lennyGain, on ? prefs.voice * .3 : prefs.voice, .15);
@@ -1352,6 +1377,8 @@ function hush(ms = 300) {
   dipped = false; hushAt = Date.now();   // sentences still queued from this answer are dropped too
   if (!speaking) return;
   plog('cut off mid-line by: ' + (new Error().stack || '').split('\n')[2]?.trim());
+  const at = $('sub').textContent.trim();   // the line on screen = the last thing they heard
+  if (at && !$('sub').classList.contains('hint')) cutAt = at;
   sayN++; speaking = false; sayDone?.(false); sub('');   // cut off: his words go with his voice, never left hanging
   ramp(lennyGain, 0, ms / 1000); duck(false);
   setTimeout(() => { mouth.pause(); mouth.removeAttribute('src'); mouth.load(); }, ms + 20);
@@ -1452,38 +1479,66 @@ function gist(t, max = 80) {
   return (sp > max / 2 ? cut.slice(0, sp) : cut) + '…';
 }
 const said = t => gist(t, 70);
-function drawReel() {
-  const rows = [];
-  if (doneReq) rows.push(['done', '✓ ' + said(doneReq)]);
-  rows.push(['now', nowStep || 'Thinking']);
-  for (const p of pending) rows.push(['next', said(p)]);
-  const ol = $('reel'), old = [...ol.children].map(li => li.textContent);
-  ol.replaceChildren(...rows.map(([c, t], i) => { const li = document.createElement('li'); li.className = c; li.textContent = t;
-    if (c === 'next') { const k = pending.length - (rows.length - i); li.title = 'Click to drop this'; li.onclick = e => { e.stopPropagation(); pending.splice(k, 1); drawReel(); }; } if (c === 'now' && curThumbs.length) li.prepend(attEl(curThumbs, 2)); if (!old.includes(li.textContent)) li.classList.add('in'); return li; }));
-  requestAnimationFrame(() => requestAnimationFrame(() => ol.querySelectorAll('.in').forEach(li => li.classList.remove('in'))));
+function drawReel() {   // one line, top left: the current step. A new step rolls up in from below, the old one out the top (Cody 12-12)
+  const ol = $('reel'), t = nowStep || 'Thinking', cur = ol.querySelector('li.now:not(.gone)');
+  if (cur && cur.dataset.t === t) return;
+  const li = document.createElement('li'); li.className = 'now in'; li.dataset.t = t; li.textContent = t;
+  if (curThumbs.length) li.prepend(attEl(curThumbs, 2));
+  ol.querySelectorAll('li:not(.now)').forEach(x => x.remove());
+  if (cur) { cur.classList.add('gone'); setTimeout(() => cur.remove(), 460); }
+  ol.append(li);
+  requestAnimationFrame(() => requestAnimationFrame(() => li.classList.remove('in')));
 }
 let saidStepAt = 0;
+
 const SAY_STEP = /\b(tests?|deploy\w*|build\w*|commit\w*|push\w*|install\w*|screenshot|restart\w*)\b/i;   // steps worth saying out loud
 async function followSteps() {
   const r = await fetch('/api/working', { method: 'POST', body: '{}' }).then(r => r.json()).catch(() => null);
-  const tools = r?.brain?.busy ? (r.brain.steps || []).filter(x => x.k === 'tool') : [];
-  drawFeed(tools);
+  const all = r?.brain?.busy ? (r.brain.steps || []) : [], tools = all.filter(x => x.k === 'tool');
+  drawFeed(all);
   const st = tools[tools.length - 1];
   if (st) { const p = plain(st.s); if (p !== nowStep) {
     nowStep = p; drawReel();
     // the moments you'd want to hear about (tests, a build, a deploy, a commit), said in a few words, at most every 20s
-    if (SAY_STEP.test(p) && !speaking && !hearing && Date.now() - saidStepAt > 20000) { saidStepAt = Date.now(); speak(p.replace(/[.!]*$/, '.')); }
+    // (spoken milestones are off: Cody 12-12 wants nothing out loud until he's done, and "Run a full test" meant nothing to him)
   } }
 }
-// the feed: his last few steps, mid-screen over him while he works, like a glance at the terminal (Settings › Show his steps)
-function drawFeed(tools) {
-  const f = $('feed'); if (!f) return;
-  const on = prefs.feed !== false && tools.length > 0;
+// the feed: Claude Code mid-screen over him, the way the terminal shows it (Cody 12-12: "the scrolling and thinking
+// gibberish"): each tool call and the first line it got back, scrolling up as they land, and the spinner line under it
+const SPIN = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢'];
+const MULL = ['Percolating', 'Noodling', 'Cogitating', 'Ruminating', 'Combobulating', 'Simmering', 'Marinating', 'Mulling',
+  'Brewing', 'Churning', 'Pondering', 'Reticulating', 'Synthesizing', 'Musing', 'Finagling', 'Schlepping', 'Puttering', 'Conjuring'];
+let spinT = 0, spinI = 0, mullW = MULL[0], mullAt = 0;
+function spinTick() {
+  const sp = $('feedSpin'); if (!sp) return;
+  if (Date.now() - mullAt > 4000) { mullAt = Date.now(); mullW = MULL[Math.floor(Math.random() * MULL.length)]; }
+  const secs = Math.max(0, Math.round((Date.now() - (busySince || Date.now())) / 1000));
+  sp.textContent = `${SPIN[spinI++ % SPIN.length]} ${mullW}… (${secs < 60 ? secs + 's' : Math.floor(secs / 60) + 'm ' + (secs % 60) + 's'}${pending.length ? ` · ${pending.length} queued` : ''})`;
+}
+function drawFeed(steps) {
+  const f = $('feedLines'); if (!f) return;
+  const rows = steps.filter(x => x.k === 'tool' || x.k === 'out').slice(-10);
+  const on = false;   // Cody 12-12: back to the one top-left line (the feed code stays, off)
   document.body.classList.toggle('feeding', on);
-  if (!on) return;
-  const rows = tools.slice(-5).map(x => plain(x.s));
-  if (f.dataset.k === rows.join('|')) return; f.dataset.k = rows.join('|');
-  f.replaceChildren(...rows.map((t, i) => { const li = document.createElement('li'); li.textContent = (i === rows.length - 1 ? '› ' : '  ') + t; if (i === rows.length - 1) li.className = 'cur'; return li; }));
+  clearInterval(spinT); if (on) { spinTick(); spinT = setInterval(spinTick, 120); }
+  if (!on) { f.replaceChildren(); f.dataset.k = ''; return; }
+  const keyOf = x => x.t + x.k + x.s, have = new Set([...f.children].map(li => li.dataset.k));
+  const lastTool = rows.map(x => x.k).lastIndexOf('tool');
+  const lis = rows.map((x, i) => {
+    const li = document.createElement('li'); li.dataset.k = keyOf(x);
+    if (x.k === 'out') { li.className = 'out' + (/^Error: /.test(x.s) ? ' err' : ''); li.textContent = '⎿  ' + x.s; }
+    else { const m = /^([^:]+):\s*(.*)$/.exec(x.s); li.textContent = '⏺ ' + (m ? `${m[1]}(${m[2]})` : x.s); if (i === lastTool) li.className = 'cur'; }
+    return li;
+  });
+  // the reel: new lines push the rest up by their height, then it rolls into place
+  const added = lis.filter(li => !have.has(li.dataset.k)).length;
+  f.replaceChildren(...lis);
+  if (added && have.size) {   // the lines roll, not the window: the faded edges stay put while the text moves through them
+    const dy = Math.min(added, 6) * (lis[0]?.offsetHeight || 20);
+    lis.forEach(li => { li.style.transition = 'none'; li.style.transform = `translateY(${dy}px)`; });
+    void f.offsetHeight;
+    lis.forEach(li => { li.style.transition = 'transform .45s cubic-bezier(.2,.9,.3,1.15)'; li.style.transform = ''; });
+  }
 }
 function busyNow(on) {
   brainWorking = on; document.body.classList.toggle('working', on); paintBusy();
@@ -1519,6 +1574,7 @@ async function askClaude(text, report = false) {
   const t0 = Date.now(); let nextCheck = 30000, ci = 0;   // first 'Still on it' at 30s: at 20s it often landed a second before the answer (12-11)
   const checkin = setInterval(() => {
     const el = Date.now() - t0;
+    return;   // Cody 12-12: nothing out loud until he's done; the top-left line shows he's moving
     if (gen !== stopGen || !brainWorking || el < nextCheck || speaking || hearing || paused) return;
     nextCheck = el + 40000;
     const t = think(), w = nowStep && nowStep !== 'Thinking' ? `${t.still}. ${nowStep}.` : t.checkin[ci++ % t.checkin.length];
@@ -1574,20 +1630,11 @@ let passed = false;
 // message when he's free (no queue of stale replies). He says so once, like a person mid-task would.
 let brainBusy = false, pending = [], busySince = 0, stoppedOn = '';
 // sounds like a question (not "can you make…", which is work): worth a side answer before it's queued
-const looksAsked = t => { const s = String(t || '').replace(/^(\[[^\]]*\]\s*)+/, '').trim();
-  return /\?\s*$/.test(s) || /^(?:(?:hey|so|ok(?:ay)?|and|but|wait)[,\s]+)?(?:(?:lenny|leela)[,\s]+)?(?:what|why|how|when|where|who|which|is|are|was|were|did|does|do|should|would)\b/i.test(s); };
-// a short "what are you doing / what's taking so long / you still on it?" while he's busy
-const isStatusQ = t => {
-  const s = String(t || '').replace(/^(\[[^\]]*\]\s*)+/, '').trim();
-  if (!s || s.split(/\s+/).length > 14) return false;
-  return /\bwhat(?:'s| is| are)? (?:you|he) (?:doing|working on|up to|on)\b|\bwhat(?:'s| is) (?:going on|happening|taking (?:you )?(?:so )?long)\b|\bwhere are (?:you|we) (?:at|with)\b|\bhow(?:'s| is) it (?:going|coming)\b|\b(?:are )?you still (?:working|on it|there|going)\b|\bare you (?:done|working)\b|\bstatus\b|\bwhat'?s up[?.!]*$|\bhow long(?: will (?:it|this|that) take| is (?:it|this|that) going to take)?[?.!]*$/i.test(s);
-};
 function statusLine() {
   const secs = Math.round((Date.now() - (busySince || Date.now())) / 1000);
   const dur = secs < 60 ? `${Math.max(secs, 1)} seconds in` : secs < 120 ? 'About a minute in' : `${Math.round(secs / 60)} minutes in`;
   const low = t => t.replace(/^./, c => c.toLowerCase());
-  const g = curReq && low(gist(curReq, 100)).replace(/…$/, '');
-  const what = !g ? 'Still on it.' : /^(?:what|why|how|when|where|who|which|is|are|do|does|did|should|would)\b/.test(g) ? `Still on your question, ${g}.` : `Still on your ask to ${g}.`;
+  const what = 'Still on it.';   // never your own words read back to you (Cody 12-12)
   const step = nowStep && nowStep !== 'Thinking' ? ` Right now I'm ${low(nowStep)}.` : '';
   const next = pending.length ? ` ${pending.length === 1 ? 'One thing' : pending.length + ' things'} queued after it.` : '';
   return `${what}${step} ${dur[0].toUpperCase() + dur.slice(1)}.${next}`;
@@ -1733,7 +1780,6 @@ window.__fromPanel = msg => {
   if (msg.speed) { prefs.tts[prefs.who] = Object.assign(vs(), { speed: +msg.speed }); save(); warmLines(); }
   if (msg.hear) { graph(); ac.resume(); speak("I'm here. Take your time."); }
   if ('nameOnly' in msg) { prefs.nameOnly = !!msg.nameOnly; save(); roomMode = false; }
-  if ('feed' in msg) { prefs.feed = !!msg.feed; save(); if (!prefs.feed) drawFeed([]); }
   if ('think' in msg || 'thinkWords' in msg) { if ('think' in msg) prefs.think = +msg.think; if ('thinkWords' in msg) prefs.thinkWords = String(msg.thinkWords).slice(0, 300); save(); fillDeck = []; warmLines(); }
   if (msg.sens) { prefs.sens = +msg.sens; save(); ears?.setOptions({ positiveSpeechThreshold: prefs.sens, negativeSpeechThreshold: prefs.sens - .15 }); }
   if (msg.boost) { prefs.boost = +msg.boost; save(); if (ears) { closeEars(); openEars().catch(e => console.warn(e)); } }
@@ -1824,7 +1870,7 @@ function drawLog(r) {
     const b = el('div', 'job'), hd = el('div', 'hd');
     hd.append(el('span', '', (crew?.crew?.find(m => m.key === crew.active)?.name || 'Lenny') + ', this turn'),
               el('span', 'st', r.brain.busy ? `working · ${r.brain.secs}s` : 'just now'));
-    const ol = el('ol'); r.brain.steps.forEach(st => ol.append(stepRow(st)));
+    const ol = el('ol'); r.brain.steps.filter(st => st.k !== 'out').forEach(st => ol.append(stepRow(st)));
     b.append(hd); if (r.brain.busy && curReq) b.append(el('div', 'task', 'You asked: ' + gist(curReq, 140)));
     b.append(ol); kids.push(b);
   }
@@ -1876,12 +1922,17 @@ setInterval(async () => {
 async function ask(text, { report = false } = {}) {
   if (brainBusy) {
     // "what are you doing?" mid-job: answered now, from what's on screen, never queued behind the job (Cody waited 3.5 min for one, 12-12)
-    if (!report && isStatusQ(text)) { jot('lenny', `[status asked mid-job, answered on the spot: "${text}"]`); speak(statusLine()); return false; }
-    // any other question mid-job: like /btw in Claude Code, a quick side call answers it and the job keeps going; work goes in the queue
-    if (!report && !dropped.length && looksAsked(text)) {
-      const gen = stopGen, r = await fetch('/api/btw', { method: 'POST', body: JSON.stringify({ q: text, ask: curReq }) }).then(r => r.json()).catch(() => ({ queue: true }));
-      if (gen === stopGen && r.say) { jot('lenny', `[btw: "${text}" -> "${r.say}"]`); speak(r.say); return false; }
-      if (!brainBusy) return ask(text);   // the job ended while it thought: just ask the brain
+    // "what are you doing?": the side call says it in his own words (~3s); the plain local line only if that fails
+    // mid-job, everything you say goes to a quick side call (like /btw in Claude Code) that judges it by meaning:
+    // a question gets answered now and the job keeps going, work goes in the queue, talk that isn't for him is let go.
+    // (12-12: replaced the word lists of status questions; new phrasings kept slipping past them)
+    if (!report && !dropped.length) {
+      const gen = stopGen, r = await fetch('/api/btw', { method: 'POST', body: JSON.stringify({ q: text, ask: curReq }) }).then(r => r.json()).catch(() => null);
+      if (gen !== stopGen) return false;
+      if (!r && /\?\s*$/.test(text)) { const say = statusLine(); jot('lenny', `[btw failed: "${text}" -> "${say}"]`); speak(say); return false; }   // the side call failed: at least say where he is
+      if (r?.say) { jot('lenny', `[btw: "${text}" -> "${r.say}"]`); speak(r.say); return false; }
+      if (r?.skip) { $('you').classList.add('aside'); plog('btw: not for him: ' + text); return false; }
+      if (!brainBusy) return ask(text);   // the job ended while it judged: just ask the brain
     }
     if (dropped.length) { const ds = dropped; dropped = []; clearTimeout(dropT); trayGone(); lookSent(); text = `[They dropped: ${ds.map(d => d.path).join(', ')}] ` + text; }
     pending.push(text);
@@ -1892,6 +1943,7 @@ async function ask(text, { report = false } = {}) {
     return false;
   }
   if (!report && stoppedOn) { text = stoppedOn + text; stoppedOn = ''; }   // the brain hears where it was cut off
+  if (!report && cutAt) { text = `[They talked over you while you were saying "${cutAt}". They didn't hear anything after that line. A question like "what's that" is about that line.] ` + text; cutAt = ''; }   // like Claude Code's "interrupted": he knows what they actually heard
   brainBusy = true; busySince = Date.now(); curReq = report ? '' : text;
   curThumbs = [];
   if (!report && dropped.length) {   // what you dropped goes with this line: his brain opens the files itself
@@ -1916,8 +1968,8 @@ async function askOnce(text, { report = false } = {}) {
   setState('thinking');
   const reply = await askClaude(text, report);
   jot('you', text);
-  if (!report) skips = reply ? 0 : skips + 1;
-  if (skips >= 3 && !roomMode) { roomMode = true; console.log('[lenny] people are talking to each other: only his name wakes him now'); }
+  if (!report) skips = passed ? skips + 1 : 0;   // only his own choice to stay quiet counts. Being talked over isn't "not for me" (12-12: three interruptions put him in room mode)
+  if (skips >= 3 && !roomMode) { roomMode = true; sub(`Seems like you’re talking to someone else. Say “${$('entryName').textContent || 'Lenny'}” to talk to ${faceNow === 'woman' ? 'her' : 'him'}.`, { hint: true, hold: 6000 }); plog('room mode: three lines in a row weren\'t for him, only his name gets through now'); }
   let said = null;
   if (reply && replySpoken) { lastReply = clean(reply); said = true; setState(awake() ? 'listening' : 'idle'); }
   else if (reply) { jot('lenny', clean(reply)); said = await speak(reply); }
@@ -1935,9 +1987,9 @@ let lastHeard = 0, hearing = false, transcribing = 0;
 
 /* ---------------- his ears: the voice detector, then speech to text ---------------- */
 // his name (and what speech recognition mishears it as): wakes him out of room mode
-const ASIDE_ANY = /\b(not talking to you|(give me|wait|hang on|hold on|one) (a )?(minute|min|sec|second|moment)|ignore (me|this)|stop listening|go quiet|be quiet|quiet mode|talking to (someone|somebody) else)\b/i;
-const ASIDE_SHORT = /\b(hang on|hold on|hold up|wait|shh+)\b/i;   // only as a short line on its own ("Hang on, Lenny"), not "hang on the wall"
-const ASIDE = { test: t => ASIDE_ANY.test(t) || (ASIDE_SHORT.test(t) && t.trim().split(/\s+/).length <= 5) };
+// "go quiet" said as a bare command on its own ("one sec", "hold on, Lenny", "I'm not talking to you"): he says "Okay." and waits for his name.
+// Anything longer, or anything said as a question, goes to his brain, which judges by meaning whether it's for him.
+const ASIDE = /^(?:(?:ok(?:ay)?|sorry|lenny|leela|hey)[,.!]?\s+)*(?:one (?:sec|second|moment|minute)|(?:give me|wait|just) (?:a )?(?:sec|second|moment|minute|min)|hold on|hang on|hold up|shh+|(?:i'?m |i am )?not talking to you|stop listening|go quiet|quiet mode|ignore (?:me|this))(?:[,.!]?\s+(?:lenny|leela|please|babe|a sec(?:ond)?))?[.!]*$/i;
 const WAKE_LENNY = /\b(lenny|lennie|leni|lenni|lenny's|lenin|benny|kenny|lainey|laney|vonnie|leny|linny)\b/i;
 const WAKE_LEELA = /\b(leela|lela|leila|lila|leelah|layla|lena|leah|lia|lea|delila|lela's|leela's)\b/i;
 // any of the crew's names wakes them (each Lenny can be renamed, so their own name counts too)
@@ -2034,13 +2086,13 @@ async function heardText(text) {
   if (dropped.length) roomMode = false;   // you just handed him something: what you say next is for him
   text = (text || '').trim();
   if (!text || !/[a-z]/i.test(text)) return dip(false);
-  if ((speaking || Date.now() - lastSpokeEnd < 2500) && isEcho(text)) { console.log('[lenny] ignored his own voice:', text); return dip(false); }
+  if ((speaking || Date.now() - lastSpokeEnd < 2500) && isEcho(text)) { plog('ignored as his own voice: ' + text); return dip(false); }
   // room mode: after he's let three lines pass, people are talking to each other. Only his name gets through
   // (nothing goes to the brain meanwhile). He stays in the conversation again once he's called.
   // "not talking to you": he stops answering until you say his name (room mode). Free; nothing goes to Claude.
   // "stop" never goes to his brain (that's what made him say "Loading."): mid-job it stops the job, otherwise he just goes quiet
   if (STOP_SAID.test(text.trim())) { you(text); if (document.body.classList.contains('busy')) stopWork(); else { hush(); quietScreen(); } return; }
-  if (ASIDE.test(text)) { you(text); roomMode = true; jot('lenny', 'Okay.'); speak('Okay.'); return; }   // just "Okay.", then quiet until his name
+  if (ASIDE.test(text)) { you(text); roomMode = true; jot('lenny', 'Okay.'); speak('Okay.'); setTimeout(() => sub(`Quiet till you say “${$('entryName').textContent || 'Lenny'}”.`, { hint: true, hold: 6000 }), 1200); return; }   // never quiet without saying so on screen   // just "Okay.", then quiet until his name
   // mid-conversation: for 15s after he finishes a line, your reply is for him, no name needed
   const answering = inConvo();
   if (prefs.nameOnly && !WAKE.test(text) && !held && !answering) {   // not for him: grey, plus (at most every 30s) how to reach him
@@ -2052,7 +2104,14 @@ async function heardText(text) {
     return;
   }
   if (prefs.nameOnly && WAKE.test(text)) roomMode = false;   // name said: room mode has nothing to add
-  if (roomMode) { if (!WAKE.test(text)) { you(text); dip(false); return; } roomMode = false; skips = 0; }
+  if (roomMode) {
+    if (!WAKE.test(text)) {
+      you(text); dip(false); plog('skipped (room mode, no name): ' + text);
+      if (!speaking && Date.now() - nameHintAt > 30000) { nameHintAt = Date.now(); sub(`Say “${$('entryName').textContent || 'Lenny'}” to talk to ${faceNow === 'woman' ? 'her' : 'him'}.`, { hint: true, hold: 4000 }); }
+      return;
+    }
+    roomMode = false; skips = 0;
+  }
   // "Only when called" (Tune): other voices in the room never reach him. Only a line with his name does
   // (plus the rest of that same sentence, if it arrives in pieces)
   if (!held && ACK.test(text)) { you(text); dip(false); return; }   // "OK", "yeah", "thanks": nothing to answer
@@ -2122,6 +2181,16 @@ addEventListener('resize', tellApp); setInterval(tellApp, 1000);
   }, true);
   // a pasted picture or file goes to him like a dropped one
   addEventListener('paste', e => {
+    // text first: rich copies (Notes, Messages, Pages) carry a picture of the text too, and that was eating the words.
+    // And the paste can land before the field has focus (⌘V with it closed), so put the words in it ourselves.
+    const txt = e.clipboardData?.getData('text/plain') || '';
+    const img = [...(e.clipboardData?.items || [])].some(i => i.kind === 'file');
+    if (txt.trim() && /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;   // typing in a field: the words, always
+    if (txt.trim() && !(img && !/\s/.test(txt.trim()))) {   // a copied image that only carries its own link or file name is still the image
+      if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.body.classList.contains('menu')) return;   // the field (or a Settings field) has it: normal paste
+      e.preventDefault(); open(); box.setRangeText(txt.replace(/\s*\n\s*/g, ' '), box.selectionStart, box.selectionEnd, 'end');
+      return;
+    }
     let fs = [...(e.clipboardData?.files || [])];
     if (!fs.length) fs = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
     if (!fs.length) return;

@@ -719,16 +719,22 @@ def step_text(name, inp):
 
 BTW_RULES = (
     "You are the quick side voice of a voice assistant whose main brain (Claude Code) is busy on a job right now. "
-    "The person just said something to it mid-job. You see what they asked the brain to do, its live steps so far, "
-    "and the last lines of the conversation. If what they said is a question you can answer from that, answer it in "
-    "one or two short spoken sentences: plain words, no markdown, no lists, no file paths unless asked. If it asks for "
-    "work (change, make, add, fix, build, check something you can't see here), or it isn't for the assistant at all, "
-    "reply with exactly the word QUEUE and nothing else. If you can't tell from what you see, say so in one sentence. "
+    "The person just said something out loud. You see what they asked the brain to do, its live steps so far, and "
+    "the last lines of the conversation. Decide what it is, from its meaning, not its wording:\n"
+    "1. A question you can answer from what you see, including anything about the job itself (what it's doing, how "
+    "far along, almost done, how long, what broke, why, did it work): answer in one or two short spoken sentences, "
+    "plain words, no markdown, no lists, no file paths unless asked. When they ask what it's working on, say it in "
+    "your own words like a coworker glancing up (the goal, then the current step); never repeat or quote their "
+    "request. If you can't tell from what you see, say so in one sentence.\n"
+    "2. Work for the assistant (change, make, add, fix, build, look into something you can't see here), or a "
+    "correction to the job: reply with exactly QUEUE.\n"
+    "3. Not meant for the assistant (talking to someone else in the room, thinking out loud, a phone call, TV): "
+    "reply with exactly SKIP.\n"
     "Never promise to do or ask anything later: you can only answer."
 )
 
 
-def btw(q, ask=""):
+def btw(q, ask="", status=False):
     """A side question while the brain works, like Claude Code's /btw: a quick tool-free Haiku call that sees the
     job and its live steps, answers in a sentence, and never touches the job. 'QUEUE' = it's work: queue it."""
     steps = [x["s"] for x in list(_brain.get("steps") or [])[-30:]]
@@ -753,8 +759,11 @@ def btw(q, ask=""):
     except Exception as e:
         print("btw failed:", e, flush=True)
         return {"queue": True}
-    if not out or out.strip(" .").upper() == "QUEUE":
+    word = out.strip(" .").upper()
+    if not out or word == "QUEUE":
         return {"queue": True}
+    if word == "SKIP":
+        return {"skip": True}
     return {"say": out}
 
 
@@ -1078,6 +1087,16 @@ def _claude_brain(text, on_work=None, warm=False, on_say=None):
                         if "tools/job.sh" in json.dumps(c.get("input", {})):
                             jobbed = True
                         _step(steps, t0, "tool", step_text(c.get("name", ""), c.get("input", {})))
+                if typ == "user":  # a tool's output: its first real line, for the feed (like the terminal's ⎿ line)
+                    for c in ev.get("message", {}).get("content", []) or []:
+                        if not isinstance(c, dict) or c.get("type") != "tool_result":
+                            continue
+                        body = c.get("content")
+                        if isinstance(body, list):
+                            body = " ".join(x.get("text", "") for x in body if isinstance(x, dict))
+                        line1 = next((x.strip() for x in str(body or "").splitlines() if x.strip()), "")
+                        if line1:
+                            _step(steps, t0, "out", ("Error: " if c.get("is_error") else "") + line1[:110])
                 if typ == "result":
                     reply, got = (ev.get("result") or "").strip(), True
                     if ev.get("is_error") and ("/login" in reply or "not logged in" in reply.lower()):
@@ -1602,12 +1621,18 @@ def hear_scribe(audio):
     return _heard(text, len(audio) // 32000, "scribe")
 
 
+def for_ear(text):
+    """What the voice reads, when it differs from what's written: voices expand "sec." to "second"."""
+    return re.sub(r"\bsec\b", "sek", text, flags=re.I)
+
+
 def say_stream(who, text, speed, stability, similarity, prev=""):
     """PAID. Text to voice with ElevenLabs eleven_v4, streamed so he starts talking in ~0.5s.
     `prev` = his previous line; v4 uses it to keep the same tone from line to line."""
     if not KEY:
         raise RuntimeError("No ElevenLabs key: pick a Mac voice instead")
     vid = VOICES[who]["voice_id"]
+    text = for_ear(text)
     # an accented voice drifts toward American between lines at low stability: voices.json can set a floor
     stability = max(stability, VOICES[who].get("min_stability", 0))
     similarity = max(similarity, VOICES[who].get("min_similarity", 0))
@@ -1824,6 +1849,7 @@ def native_say(voice, text, speed):
     import io
     import tempfile
 
+    text = for_ear(text)
     with tempfile.TemporaryDirectory() as d:
         out = pathlib.Path(d) / "l.aiff"
         rate = int(175 * float(speed or 1))
@@ -2061,7 +2087,9 @@ class H(SimpleHTTPRequestHandler):
                 # Only the words, not `prev`, are in the key, so "I'm here." is made once, ever.
                 import hashlib
 
-                same = line.translate(str.maketrans("\u2018\u2019\u201c\u201d", "''\"\""))  # curly quotes = straight
+                same = for_ear(line).translate(
+                    str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
+                )  # curly quotes = straight; read as heard, so a fix to how a word is read makes a fresh take
                 key = hashlib.sha1(
                     "|".join(
                         [
@@ -2283,7 +2311,9 @@ class H(SimpleHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if self.path == "/api/btw":  # {q, ask} -> {say} or {queue: true}: a side question mid-job
                 b = json.loads(raw or "{}")
-                return self.send_json(btw(str(b.get("q", ""))[:600], str(b.get("ask", ""))[:600]))
+                return self.send_json(
+                    btw(str(b.get("q", ""))[:600], str(b.get("ask", ""))[:600], bool(b.get("status")))
+                )
             if self.path == "/api/working":  # running/queued jobs + ones finished in the last 10 min, for the badge
                 with _jobs_lock:
                     now = time.time()
