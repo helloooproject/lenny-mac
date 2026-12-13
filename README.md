@@ -110,6 +110,11 @@ Then reopen Lenny. Your key stays in `.env` on your Mac.
 Lenny has company: Leela. Click his picture for the menu, then **+** to open another one: Lenny or Leela, and what
 they work on. Give each project its own. Up to three can be open at once.
 
+### Hold music
+
+Soft piano plays while he works on something, so you know he's still on it. It fades out the moment either of you
+talks. Settings › Hold music: Take turns (a different track each time), Smoke, Too late, Pop ballad, or Off.
+
 ## Requirements
 
 - A Mac. **macOS 26 or newer** hears you for free, on the Mac. Older versions need an ElevenLabs key.
@@ -169,7 +174,7 @@ voices.json        the ElevenLabs voices he can use
 VERSION            the release version
 tools/             build-app.sh + LennyApp.swift (the Mac app), speak.swift (his Mac voice),
                    hear-local/ (his free ears), thread.sh (project threads), reconnect.sh (fix a broken connector login)
-assets/            his face and video; vendor/ holds the voice detector
+assets/            his face and video, the hold music (hold-*.mp3); vendor/ holds the voice detector
 tests/             unit tests (python3 -m unittest discover -s tests)
 docs/              images for this README
 ```
