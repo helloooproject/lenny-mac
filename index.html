@@ -186,7 +186,15 @@
   #reel li.now{color:var(--y);font-size:13px}
   #reel li.done,#reel li.next{color:rgba(239,230,210,.5);font-size:11px}
   #reel li.in{opacity:0;transform:translateY(6px)}
-  #reel li.now,#reel li.done{pointer-events:auto;cursor:pointer}   /* click: watch it in Terminal */
+  #reel li.now,#reel li.done{pointer-events:auto;cursor:pointer}
+  /* the feed: his last five steps, mid-screen over him while he works. Click it for the full view in Terminal */
+  .feed{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:15;margin:0;padding:12px 16px;list-style:none;width:min(420px,calc(100vw - 48px));
+    border-radius:8px;background:rgba(10,10,9,.72);font:11.5px/1.6 ui-monospace,Menlo,monospace;color:rgba(239,230,210,.55);
+    opacity:0;pointer-events:none;transition:opacity .4s ease;cursor:pointer}
+  body.feeding .feed{opacity:1;pointer-events:auto}
+  .feed li{white-space:pre;overflow:hidden;text-overflow:ellipsis}
+  .feed li.cur{color:var(--y)}
+  body.mini .feed{display:none}   /* click: watch it in Terminal */
   #reel li.next{pointer-events:auto;cursor:pointer}   /* click a queued line to drop it: said to someone else, not to him */
   #reel li.next:hover{color:var(--y);text-decoration:line-through}
   body.mini #reel{display:none}
@@ -542,6 +550,7 @@
 <aside class="recap" id="recap" hidden aria-label="What he did" aria-live="polite"></aside>
 <!-- top-left in the app: "No tasks" / "Working · 1 task" when there's no Done to show -->
 <button class="tasks" id="tasks" type="button">No tasks</button>
+<ol class="feed" id="feed" aria-live="off" title="Open in Terminal"></ol>
 <i id="recapDot" hidden></i>
 
 <script type="module">
@@ -741,6 +750,7 @@ const Side = (() => {
         [[0, 'Fetching, Searching, Mapping…'], [3, 'Loading'], [4, 'Processing'], [5, 'Thinking'], [6, 'Computing'], [7, 'Running'], [8, 'Queued'], [9, 'Compiling'], [1, 'One moment, Hang on (human)'], [2, 'My own words']]
           .map(([v, t]) => h('option', { value: v, selected: (p.think ?? 0) === v }, t)))),
       own,
+      line(['Show his steps', 'While he works, his last few steps show in the middle of his window, like a glance at the terminal. Click them to open the full view in Terminal.'], choice([['On', 1], ['Off', 0]], p.feed === false ? 0 : 1, v => post({ feed: !!v }))),
       line(['Hearing', 'How loud speech has to be before he listens. Keen catches quiet voices. Strict ignores background talk and the TV.'], choice([['Keen', .35], ['Normal', .5], ['Strict', .8]], p.sens ?? .5, v => post({ sens: v }))),
       ears.key && line(['Hearing with', 'Mac: your Mac turns your voice into text, free, and your words show up as you talk. ElevenLabs: better in a noisy room, uses your ElevenLabs credits, and your words show up only after you stop.'], choice([['Mac (free)', 0], ['ElevenLabs (uses credits)', 1]], ears.scribe ? 1 : 0, v => fetch('/api/ears', { method: 'POST', body: JSON.stringify({ scribe: !!v }) }))),
       line(['Mic boost', 'Makes a quiet mic louder. Turn it up if he misses what you say, down if he picks up the room.'], choice([['Off', 1], ['Low', 1.6], ['Medium', 2.5], ['High', 4]], p.boost ?? 1.6, v => post({ boost: v }))),
@@ -1394,7 +1404,7 @@ setTimeout(warmLines, 4000); setInterval(warmLines, 30000);
 // he said "one sec" / "let me see": show it. The Claude badge appears (without hovering) and spins until he answers.
 let brainWorking = false;
 // stop: the button, or saying "stop" / "never mind" while he's working
-const STOP_SAID = /^(ok(ay)?,? )?(lenny,? )?(stop|stop (that|it|working)|never ?mind|cancel( that| it)?|forget it)[.!]*$/i;
+const STOP_SAID = /^(?:(?:ok(?:ay)?|hey|no|wait|lenny|leela|please)[,.!]?\s+)*(?:stop|stop (?:that|it|working|talking|now)|stop,? stop|never ?mind|cancel(?: that| it)?|forget it|shh+|be quiet|quiet)(?:[,.!]?\s+(?:lenny|leela|please))?[.!]*$/i;
 let stopGen = 0;   // bumped by Stop: any answer from before it is thrown away
 async function stopWork() {
   stopGen++; hush(); held = ''; clearTimeout(heldT);   // the queue stays: Stop ends only this one, and the next starts (click a Next line to drop it)
@@ -1417,8 +1427,8 @@ const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 function plain(st) {   // 'Edit: index.html' -> 'Writing index.html'
   const m = /^([^:]+):\s*(.*)$/.exec(st || ''); if (!m) return st === 'Updated its to-do list' ? 'Planning it out' : cap(st || '');
   const [, k, v] = m;
-  if (k === 'Edit') return 'Writing ' + v;
-  if (k === 'Read') return 'Reading ' + v;
+  if (k === 'Edit') return 'Writing ' + v.split('/').pop();
+  if (k === 'Read') return /\.(png|jpe?g|gif|webp|heic)$/i.test(v) ? 'Looking at a screenshot' : 'Reading ' + v.split('/').pop();
   if (k === 'Search files') return 'Looking through files';
   if (k === 'Web search') return 'Searching the web for ' + v;
   if (k === 'Fetch') return 'Reading ' + v;
@@ -1452,10 +1462,28 @@ function drawReel() {
     if (c === 'next') { const k = pending.length - (rows.length - i); li.title = 'Click to drop this'; li.onclick = e => { e.stopPropagation(); pending.splice(k, 1); drawReel(); }; } if (c === 'now' && curThumbs.length) li.prepend(attEl(curThumbs, 2)); if (!old.includes(li.textContent)) li.classList.add('in'); return li; }));
   requestAnimationFrame(() => requestAnimationFrame(() => ol.querySelectorAll('.in').forEach(li => li.classList.remove('in'))));
 }
+let saidStepAt = 0;
+const SAY_STEP = /\b(tests?|deploy\w*|build\w*|commit\w*|push\w*|install\w*|screenshot|restart\w*)\b/i;   // steps worth saying out loud
 async function followSteps() {
   const r = await fetch('/api/working', { method: 'POST', body: '{}' }).then(r => r.json()).catch(() => null);
-  const st = r?.brain?.busy && r.brain.steps?.filter(x => x.k === 'tool').pop();
-  if (st) { const p = plain(st.s); if (p !== nowStep) { nowStep = p; drawReel(); } }
+  const tools = r?.brain?.busy ? (r.brain.steps || []).filter(x => x.k === 'tool') : [];
+  drawFeed(tools);
+  const st = tools[tools.length - 1];
+  if (st) { const p = plain(st.s); if (p !== nowStep) {
+    nowStep = p; drawReel();
+    // the moments you'd want to hear about (tests, a build, a deploy, a commit), said in a few words, at most every 20s
+    if (SAY_STEP.test(p) && !speaking && !hearing && Date.now() - saidStepAt > 20000) { saidStepAt = Date.now(); speak(p.replace(/[.!]*$/, '.')); }
+  } }
+}
+// the feed: his last few steps, mid-screen over him while he works, like a glance at the terminal (Settings › Show his steps)
+function drawFeed(tools) {
+  const f = $('feed'); if (!f) return;
+  const on = prefs.feed !== false && tools.length > 0;
+  document.body.classList.toggle('feeding', on);
+  if (!on) return;
+  const rows = tools.slice(-5).map(x => plain(x.s));
+  if (f.dataset.k === rows.join('|')) return; f.dataset.k = rows.join('|');
+  f.replaceChildren(...rows.map((t, i) => { const li = document.createElement('li'); li.textContent = (i === rows.length - 1 ? '› ' : '  ') + t; if (i === rows.length - 1) li.className = 'cur'; return li; }));
 }
 function busyNow(on) {
   brainWorking = on; document.body.classList.toggle('working', on); paintBusy();
@@ -1469,7 +1497,7 @@ function busyNow(on) {
       if (!brainWorking || speaking || hearing) return;
       localStorage.setItem('lennyBusyTip', '1'); speak('You can keep talking while I work, or say stop.').then(() => setState('thinking'));
     }, 9000);
-  } else { nowStep = ''; }
+  } else { nowStep = ''; drawFeed([]); }
 }
 function paintBusy() {
   const live = !$('cbadgeN').hidden;                        // background jobs running
@@ -1545,6 +1573,9 @@ let passed = false;
 // he's one mind: while he's busy with something, what you say waits in `pending`, and goes to him as ONE
 // message when he's free (no queue of stale replies). He says so once, like a person mid-task would.
 let brainBusy = false, pending = [], busySince = 0, stoppedOn = '';
+// sounds like a question (not "can you make…", which is work): worth a side answer before it's queued
+const looksAsked = t => { const s = String(t || '').replace(/^(\[[^\]]*\]\s*)+/, '').trim();
+  return /\?\s*$/.test(s) || /^(?:(?:hey|so|ok(?:ay)?|and|but|wait)[,\s]+)?(?:(?:lenny|leela)[,\s]+)?(?:what|why|how|when|where|who|which|is|are|was|were|did|does|do|should|would)\b/i.test(s); };
 // a short "what are you doing / what's taking so long / you still on it?" while he's busy
 const isStatusQ = t => {
   const s = String(t || '').replace(/^(\[[^\]]*\]\s*)+/, '').trim();
@@ -1702,6 +1733,7 @@ window.__fromPanel = msg => {
   if (msg.speed) { prefs.tts[prefs.who] = Object.assign(vs(), { speed: +msg.speed }); save(); warmLines(); }
   if (msg.hear) { graph(); ac.resume(); speak("I'm here. Take your time."); }
   if ('nameOnly' in msg) { prefs.nameOnly = !!msg.nameOnly; save(); roomMode = false; }
+  if ('feed' in msg) { prefs.feed = !!msg.feed; save(); if (!prefs.feed) drawFeed([]); }
   if ('think' in msg || 'thinkWords' in msg) { if ('think' in msg) prefs.think = +msg.think; if ('thinkWords' in msg) prefs.thinkWords = String(msg.thinkWords).slice(0, 300); save(); fillDeck = []; warmLines(); }
   if (msg.sens) { prefs.sens = +msg.sens; save(); ears?.setOptions({ positiveSpeechThreshold: prefs.sens, negativeSpeechThreshold: prefs.sens - .15 }); }
   if (msg.boost) { prefs.boost = +msg.boost; save(); if (ears) { closeEars(); openEars().catch(e => console.warn(e)); } }
@@ -1726,6 +1758,7 @@ function paintTasks() {
 const openTerm = e => { e?.stopPropagation(); fetch('/api/terminal', { method: 'POST', body: '{}' }); };   // the top-left status text opens the live Terminal view
 $('tasks').onclick = openTerm;
 $('reel').addEventListener('click', e => { if (e.target.closest('li.now, li.done')) openTerm(e); });
+$('feed').addEventListener('click', openTerm);
 function drawBadge(js) {
   const live = js.filter(j => j.status === 'running' || j.status === 'queued');
   const projects = new Set(live.map(j => j.project || 'General'));
@@ -1844,6 +1877,12 @@ async function ask(text, { report = false } = {}) {
   if (brainBusy) {
     // "what are you doing?" mid-job: answered now, from what's on screen, never queued behind the job (Cody waited 3.5 min for one, 12-12)
     if (!report && isStatusQ(text)) { jot('lenny', `[status asked mid-job, answered on the spot: "${text}"]`); speak(statusLine()); return false; }
+    // any other question mid-job: like /btw in Claude Code, a quick side call answers it and the job keeps going; work goes in the queue
+    if (!report && !dropped.length && looksAsked(text)) {
+      const gen = stopGen, r = await fetch('/api/btw', { method: 'POST', body: JSON.stringify({ q: text, ask: curReq }) }).then(r => r.json()).catch(() => ({ queue: true }));
+      if (gen === stopGen && r.say) { jot('lenny', `[btw: "${text}" -> "${r.say}"]`); speak(r.say); return false; }
+      if (!brainBusy) return ask(text);   // the job ended while it thought: just ask the brain
+    }
     if (dropped.length) { const ds = dropped; dropped = []; clearTimeout(dropT); trayGone(); lookSent(); text = `[They dropped: ${ds.map(d => d.path).join(', ')}] ` + text; }
     pending.push(text);
     // held for when he's done: marked Next, the mark nods, and he says he heard it (short, so the work isn't held up)
@@ -1999,7 +2038,8 @@ async function heardText(text) {
   // room mode: after he's let three lines pass, people are talking to each other. Only his name gets through
   // (nothing goes to the brain meanwhile). He stays in the conversation again once he's called.
   // "not talking to you": he stops answering until you say his name (room mode). Free; nothing goes to Claude.
-  if (document.body.classList.contains('busy') && STOP_SAID.test(text.trim())) { you(text); stopWork(); return; }
+  // "stop" never goes to his brain (that's what made him say "Loading."): mid-job it stops the job, otherwise he just goes quiet
+  if (STOP_SAID.test(text.trim())) { you(text); if (document.body.classList.contains('busy')) stopWork(); else { hush(); quietScreen(); } return; }
   if (ASIDE.test(text)) { you(text); roomMode = true; jot('lenny', 'Okay.'); speak('Okay.'); return; }   // just "Okay.", then quiet until his name
   // mid-conversation: for 15s after he finishes a line, your reply is for him, no name needed
   const answering = inConvo();

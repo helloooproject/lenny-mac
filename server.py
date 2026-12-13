@@ -717,6 +717,47 @@ def step_text(name, inp):
     return name or "tool"
 
 
+BTW_RULES = (
+    "You are the quick side voice of a voice assistant whose main brain (Claude Code) is busy on a job right now. "
+    "The person just said something to it mid-job. You see what they asked the brain to do, its live steps so far, "
+    "and the last lines of the conversation. If what they said is a question you can answer from that, answer it in "
+    "one or two short spoken sentences: plain words, no markdown, no lists, no file paths unless asked. If it asks for "
+    "work (change, make, add, fix, build, check something you can't see here), or it isn't for the assistant at all, "
+    "reply with exactly the word QUEUE and nothing else. If you can't tell from what you see, say so in one sentence. "
+    "Never promise to do or ask anything later: you can only answer."
+)
+
+
+def btw(q, ask=""):
+    """A side question while the brain works, like Claude Code's /btw: a quick tool-free Haiku call that sees the
+    job and its live steps, answers in a sentence, and never touches the job. 'QUEUE' = it's work: queue it."""
+    steps = [x["s"] for x in list(_brain.get("steps") or [])[-30:]]
+    try:
+        log = (SESSIONS / f"{time.strftime('%Y-%m-%d')}.txt").read_text().splitlines()[-16:]
+    except OSError:
+        log = []
+    ctx = (
+        f"THEY ASKED THE BRAIN: {ask or '(unknown)'}\n\nLIVE STEPS SO FAR:\n"
+        + ("\n".join("- " + x for x in steps) or "- (none yet)")
+        + "\n\nLAST LINES SAID:\n"
+        + "\n".join(log)
+        + f"\n\nWHAT THEY JUST SAID: {q}"
+    )
+    try:
+        r = subprocess.run(
+            ["claude", "-p", "--setting-sources", "", "--model", "haiku", "--tools", "", "--no-session-persistence",
+             "--strict-mcp-config", "--system-prompt", BTW_RULES, ctx],
+            capture_output=True, text=True, timeout=25, cwd=str(ROOT), env=child_env(),
+        )  # fmt: skip
+        out = (r.stdout or "").strip()
+    except Exception as e:
+        print("btw failed:", e, flush=True)
+        return {"queue": True}
+    if not out or out.strip(" .").upper() == "QUEUE":
+        return {"queue": True}
+    return {"say": out}
+
+
 def _step(steps, t0, kind, text, cap=60):
     steps.append({"t": int(time.time() - t0), "k": kind, "s": text})
     del steps[:-cap]
@@ -2240,6 +2281,9 @@ class H(SimpleHTTPRequestHandler):
                     stderr=subprocess.DEVNULL,
                 )
                 return self.send_json({"ok": True})
+            if self.path == "/api/btw":  # {q, ask} -> {say} or {queue: true}: a side question mid-job
+                b = json.loads(raw or "{}")
+                return self.send_json(btw(str(b.get("q", ""))[:600], str(b.get("ask", ""))[:600]))
             if self.path == "/api/working":  # running/queued jobs + ones finished in the last 10 min, for the badge
                 with _jobs_lock:
                     now = time.time()
