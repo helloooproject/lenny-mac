@@ -2654,7 +2654,8 @@ const WAKE_LEELA = /\b(leela|lela|leila|lila|leelah|layla|lena|leah|lia|lea|deli
 // any of the crew's names wakes them (each Lenny can be renamed, so their own name counts too)
 // mishearings that are real words, so they only count as the FIRST word of a line
 // ("Leader, why is it..." = Leela; "team leader" mid-sentence wakes no one)
-const WAKE_FIRST = /^\W*(leader|leaders|leda|lida|leeda|lita|lenna|lenore)\b/i;
+// "Wanna make a file…" was "Lenny, make a file…" (Cody 12-14): Lenny's common first-word mishearings too
+const WAKE_FIRST = /^\W*(leader|leaders|leda|lida|leeda|lita|lenna|lenore|wanna|lanny|lindy|lennon|lenny's|henny|denny|jenny|ninny|anny|ellie)\b,?/i;
 const nearName = t => WAKE_FIRST.test(t || '');
 const WAKE = { test: t => WAKE_LENNY.test(t) || WAKE_LEELA.test(t) || nearName(t) ||
   (crew?.crew || []).some(m => m.name && new RegExp('\\b' + m.name.replace(/[^a-z]/gi, '') + '\\b', 'i').test(t)) };
