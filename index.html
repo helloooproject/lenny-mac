@@ -163,7 +163,7 @@
   .row > *,.work > *{animation:hoverIn .3s ease}
   .work .menubtn:hover{color:var(--y)}
   body.menu .work .menubtn,body.still:not(.muted):not(.paused) .work .menubtn,:is(html:not(.inapp) body:not(:hover),html.inapp:not(.hover) body) .work .menubtn{display:none}
-  body.busy .work .menubtn,body[data-state=speaking] .work .menubtn{display:none}   /* Stop takes Menu's place; his name still opens the menu */
+  /* while he talks or works, Menu stays beside Stop (Cody 12-14: the menu has to be reachable mid-line) */
   body.busy .work .cbadge,body.busy .work .stop,body[data-state=speaking] .work .stop{display:flex}   /* Stop shows while he talks too: a way to quiet him without saying a word */
   /* Stop and the turning mark: only while the pointer is over him, like the other controls (Cody 12-12) */
   body.still:not(.muted):not(.paused) .work :is(.cbadge,.stop),:is(html:not(.inapp) body:not(:hover),html.inapp:not(.hover) body) .work :is(.cbadge,.stop){display:none}
