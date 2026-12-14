@@ -2013,7 +2013,9 @@ setTimeout(warmLines, 4000); setInterval(warmLines, 30000);
 // he said "one sec" / "let me see": show it. The Claude badge appears (without hovering) and spins until he answers.
 let brainWorking = false;
 // stop: the button, or saying "stop" / "never mind" while he's working
-const STOP_SAID = /^(?:(?:ok(?:ay)?|hey|no|wait|lenny|leela|please)[,.!]?\s+)*(?:stop|stop (?:that|it|working|talking|now)|stop,? stop|never ?mind|cancel(?: that| it)?|forget it|shh+|be quiet|quiet)(?:[,.!]?\s+(?:lenny|leela|please))?[.!]*$/i;
+const STOP_NOW = /\b(?:stop|shh+|be quiet|enough)\b/i;   // in a short line while he talks
+const STOP_SAID0 = /^(?:(?:ok(?:ay)?|hey|no|wait|lenny|leela|please)[,.!]?\s+)*(?:stop|stop (?:that|it|working|talking|now)|stop,? stop|never ?mind|cancel(?: that| it)?|forget it|shh+|be quiet|quiet)(?:[,.!]?\s+(?:lenny|leela|please))?[.!]*$/i;
+const STOP_SAID = { test: t => STOP_SAID0.test(t) || /^\W*(?:[a-z']+[,.!]?\s+){0,2}stop[.!]*\s*$/i.test(t) };   // "Money stop" (a misheard "Lenny stop") stops him too
 let stopGen = 0;   // bumped by Stop: any answer from before it is thrown away
 async function stopWork() {
   stopGen++; hush(); held = ''; clearTimeout(heldT);   // the queue stays: Stop ends only this one, and the next starts (click a Next line to drop it)
@@ -2703,6 +2705,8 @@ const live = (() => {
       if (r.error) { ok = false; return; }
       if (!on || !r.partial) return;
       you(r.partial);
+      // "stop" mid-line stops him the moment it's heard, name or not (Cody 12-14: "I had to scream")
+      if (speaking && !introSpeaking && STOP_NOW.test(r.partial) && words(r.partial).length <= 4 && !isEcho(r.partial)) { jot('lenny', `[stopped: heard "${r.partial}"]`); plog('stopped mid-line by: ' + r.partial); hush(); return; }
       // talking over him: two real words that aren't his own voice coming back stop him now, not at the end of your sentence
       if (speaking && !introSpeaking && words(r.partial).length >= 2 && !isEcho(r.partial) && (!prefs.nameOnly || WAKE.test(r.partial))) { jot('lenny', `[cut off: heard "${r.partial}"]`); hush(); }   // logged: a cut-off you didn't mean can be traced
     });
