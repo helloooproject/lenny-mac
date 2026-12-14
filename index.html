@@ -354,6 +354,7 @@
   body.noholo .room video{visibility:visible}
   /* dozing: the room dims and he goes still; talking wakes him */
   body.dozing #holo{filter:brightness(.45) saturate(.7)}
+  body.paused #holo,body.muted #holo{filter:saturate(.15) brightness(.6)}   /* muted beats dozing: once he'd dozed off, the doze rule (later, same weight) kept him from going grey (Cody 12-14) */
   /* hidden to a badge: the window is a small rounded square of the face (he keeps listening and talking) */
   body.mini > *:not(.room):not(script){visibility:hidden!important}
   html.mini,body.mini{background:transparent!important}
