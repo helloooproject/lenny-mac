@@ -1011,7 +1011,7 @@ const Side = (() => {
       el.querySelectorAll('button').forEach(b => b.disabled = true);
       const res = await fetch('/api/approve', { method: 'POST', body: JSON.stringify({ id: a.id, allow: ok }) }).then(x => x.json()).catch(() => null);
       if (!res) { err.textContent = 'Lenny’s server didn’t answer. Try again.'; el.querySelectorAll('button').forEach(b => b.disabled = false); return; }
-      post({ allowed: a.id }); allow(who);   // the next one waiting, or close
+      post({ allowed: a.id, ok }); allow(who);   // the next one waiting, or close
     };
     removeEventListener('keydown', allow.esc, true);
     allow.esc = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); removeEventListener('keydown', allow.esc, true); answer(false); } };
@@ -2360,7 +2360,7 @@ function closePanel() {
 }
 window.__fromPanel = msg => {
   if (msg.closed && sideOpen?.startsWith('allow')) apShown = '';   // closed without an answer: it comes back while the ask waits
-  if (msg.allowed) apShown = '';
+  if (msg.allowed) { apShown = ''; apAck(msg.ok); }
   if (msg.closed) { if (helloOn) { earsTrace = Date.now() + 60000; plog(`hello closed: ears ${ears ? 'on' : 'off'}, hidden ${document.hidden}`); } sideOpen = null; helloOn = false; }
   if (msg.crew) crewCall();
   if (msg.tour) setTimeout(() => startTour(), 300);   // the tour card's yes (or Help's): its window closes, the hello opens
@@ -3158,6 +3158,8 @@ function showCopy(c) {
   if (APP && document.body.classList.contains('mini')) APP.postMessage({ mini: false });
   plog(`copy card: ${c.label || ''} (${c.text.length} chars)`);
 }
+// the instant you answer, he says so: the step itself and his report can take a while (Cody 12-14: "quiet a while")
+function apAck(ok) { if (!speaking && !muted) { const t = ok ? 'On it.' : 'OK, I won’t.'; jot('lenny', t); speak(t); } }
 async function pollApprove() {
   const r = await fetch('/api/approve', { method: 'POST', body: '{}' }).then(x => x.json()).catch(() => null);
   if (r?.copy) showCopy(r.copy);
@@ -3180,7 +3182,7 @@ async function pollApprove() {
     <div class="ap-ft"><button class="ap-no" type="button">Don’t allow</button><button class="ap-yes" type="button">Allow</button></div></div>`;
   const answer = allow => {
     apBox.querySelectorAll('button').forEach(b => b.disabled = true);
-    plog(`approve: ${allow ? 'allowed' : 'not allowed'}: ${a.command.slice(0, 120)}`);
+    plog(`approve: ${allow ? 'allowed' : 'not allowed'}: ${a.command.slice(0, 120)}`); apAck(allow);
     fetch('/api/approve', { method: 'POST', body: JSON.stringify({ id: a.id, allow }) })
       .then(x => x.json()).then(() => { apBox.hidden = true; apBox.replaceChildren(); apShown = ''; pollApprove(); })
       .catch(() => { apShown = ''; apBox.querySelectorAll('button').forEach(b => b.disabled = false); });   // didn't reach the server: click again
