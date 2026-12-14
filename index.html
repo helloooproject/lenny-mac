@@ -1160,6 +1160,13 @@ const Side = (() => {
     // the hello plays its own voice, here, next to its face: sound and mouth come from one window, so they line
     // up exactly (his main window is hidden meanwhile, and a hidden window's audio stalled; Cody 12-13)
     const voice = new Audio(); voice.preload = 'auto';
+    // a quiet bed of the website's music under the whole hello (Cody 12-14), from his first word until the window closes
+    const bed = new Audio(`assets/hello/music.mp3?r=${REC}`); bed.loop = true; bed.volume = 0;
+    const BED = .1;
+    voice.addEventListener('playing', () => {
+      if (!bed.paused) return;
+      bed.play().then(() => { const t0 = performance.now(), up = () => { const k = Math.min(1, (performance.now() - t0) / 2500); bed.volume = BED * k; if (k < 1) requestAnimationFrame(up); }; up(); }, () => {});
+    });
     // what the hello's media actually does, into page.log (it froze on Cody's Mac 12-13: find out why)
     const hlog = (who, el) => ['loadstart', 'loadedmetadata', 'canplay', 'playing', 'waiting', 'stalled', 'pause', 'ended', 'error', 'suspend', 'abort']
       .forEach(ev => el.addEventListener(ev, () => plog(`hello ${who}: ${ev}${ev === 'error' ? ' ' + (el.error?.code || '') : ''} t=${el.currentTime.toFixed(2)} rs=${el.readyState} ns=${el.networkState}`)));
@@ -1243,7 +1250,7 @@ const Side = (() => {
       const buf = new Float32Array(1024);
       let mixT = 0, level = 0, peak = 0, speakSince = 0, wasTalking = false;
       const frame = now => {
-        if (!cv.isConnected) { voice.pause(); mctx?.close?.().catch(() => {}); return; }
+        if (!cv.isConnected) { voice.pause(); bed.pause(); mctx?.close?.().catch(() => {}); return; }
         if (on && now - (frame.logAt || 0) > 2000) { frame.logAt = now; plog(`hello face: talk t=${talk.currentTime.toFixed(2)} paused=${talk.paused} idle t=${idle.currentTime.toFixed(2)} level=${level.toFixed(2)}`); }
         if (idle.paused && now - (frame.kick || 0) > 1000) { frame.kick = now; idle.play().catch(() => {}); if (on) talk.play().catch(() => {}); }
         const w = cv.clientWidth * 2 | 0, hh = cv.clientHeight * 2 | 0;
