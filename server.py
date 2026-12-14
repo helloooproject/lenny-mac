@@ -1206,8 +1206,16 @@ def _claude_brain(text, on_work=None, warm=False, on_say=None):
                     if live and worked and et == "content_block_delta" and d.get("type") == "text_delta":
                         mbuf += d.get("text") or ""
                         continue
-                    if live and worked and et == "content_block_start" and block.get("type") == "tool_use" and mbuf.strip():
-                        on_say(mbuf.strip())  # "Geese is playing." while he goes on to the next thing (Cody 12-14: no silent lag)
+                    if (
+                        live
+                        and worked
+                        and et == "content_block_start"
+                        and block.get("type") == "tool_use"
+                        and mbuf.strip()
+                    ):
+                        on_say(
+                            mbuf.strip()
+                        )  # "Geese is playing." while he goes on to the next thing (Cody 12-14: no silent lag)
                         mbuf = ""
                     if (
                         e.get("type") == "content_block_start"
@@ -1767,7 +1775,9 @@ def for_ear(text):
     return re.sub(r"\bsec\b", "sek", text, flags=re.I)
 
 
-KEY_BAD = ""  # ElevenLabs refused the key (wrong, or missing text-to-speech permission): the Mac voice until he restarts
+KEY_BAD = (
+    ""  # ElevenLabs refused the key (wrong, or missing text-to-speech permission): the Mac voice until he restarts
+)
 
 
 def say_stream(who, text, speed, stability, similarity, prev=""):
@@ -2054,7 +2064,9 @@ class SayJob:
                     mv = native_voice()
                     print(f"[voice] {who}: ElevenLabs refused the key ({KEY_BAD}), using {mv}", flush=True)
                     good = "Premium" in mv or "Enhanced" in mv
-                    up = pitch_shift(native_say(mv, line, speed * (0.8 if good else 1)), 0 if good else pitch, "aiff", natural=good)
+                    up = pitch_shift(
+                        native_say(mv, line, speed * (0.8 if good else 1)), 0 if good else pitch, "aiff", natural=good
+                    )
                     who = mv
                 else:
                     t_el = time.time() - t0
