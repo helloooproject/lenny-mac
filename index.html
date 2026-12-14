@@ -1388,6 +1388,10 @@ new MutationObserver(() => document.body.classList.toggle('cap', $('sub').classL
   let peak = 0, speakSince = 0, wasTalking = false;   // some WebViews (Lenny.app) hand the analyser silence
   const up = (unit, t, v) => { if (v.readyState >= 2) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); return true; } return false; };
   function frame(now) {
+    // the first hello has his face in its own window: his hidden window's two face videos pause meanwhile. Left
+    // playing (his window is kept at full speed during the hello, for the ears) they starved the hello's talking
+    // clip, which froze a second in while he talked (Cody 12-14)
+    if (helloOn) { if (!idleV.paused) idleV.pause(); if (!talkV.paused) talkV.pause(); requestAnimationFrame(frame); return; }
     const dpr = 1, w = cv.clientWidth * dpr | 0, h2 = cv.clientHeight * dpr | 0;
     if (cv.width !== w || cv.height !== h2) { cv.width = w; cv.height = h2; gl.viewport(0, 0, w, h2); frame.drawn = false; }
     const talking = document.body.dataset.state === 'speaking';
@@ -1450,7 +1454,7 @@ let ac, musicGain, lennyGain, meter;
 const player = new Audio(), mouth = new Audio();
 // the first hello window plays its own voice; while it's open his main window says nothing and only listens for "stop"
 const toPanel = m => APP ? APP.postMessage({ toPanel: m }) : window.__fromMain?.(m);
-let helloOn = false;
+var helloOn = false;   // var: his face loop (above) reads it before this line runs
 mouth.crossOrigin = 'anonymous';
 function graph() {
   if (ac) return;
