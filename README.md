@@ -35,6 +35,8 @@ the connector, then Reconnect.
 
 ## Install
 
+You need a Mac (macOS 26 or newer hears you for free) and [Claude Code](https://claude.ai/install.sh) logged in on a paid Claude plan. The full list is under [Requirements](#requirements).
+
 ```sh
 git clone https://github.com/helloooproject/lenny-mac.git lenny && cd lenny
 ./install.sh
