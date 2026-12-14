@@ -1265,7 +1265,7 @@ const Side = (() => {
         if (it < .3 && !idle.paused) burst = Math.max(burst, (.3 - it) / .3 * .75);
         if (mixT > .06 && mixT < .94) burst = Math.max(burst, .7);
         raw = Math.max(raw, burst);
-        if (stage.classList.contains('grey')) raw = -1;   // muted step: grey, and no glitch at all
+        // muted step: grey, still glitching as he talks (Cody 12-14)
         level = raw < 0 ? 0 : level + (raw - level) * (raw > level ? .5 : .15);   // jump up on a syllable, ease down after
         // upload a video frame only when it changed, as his own window does: two 1600x900 uploads on every refresh
         // (120 a second on a ProMotion screen) starved the clips' decoding and his face stood still while it glitched (Cody 12-14)
