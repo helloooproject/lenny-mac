@@ -128,7 +128,11 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             if over, at != me.lastMouse { me.web.evaluateJavaScript("window.__moved && window.__moved()", completionHandler: nil) }   // wakes his controls
             me.lastMouse = at
         }
-        window.makeKeyAndOrderFront(nil)
+        // He starts veiled (on screen but invisible), so a first launch never shows him and then swaps him for the
+        // first hello. The page says right away whether the hello is coming ({veil}); a normal launch unveils at once.
+        veil(true)
+        unveilLater(10)   // never invisible for good: the page didn't answer (server error page, old page)
+        window.orderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
         startServerIfNeeded { self.web.load(URLRequest(url: url)) }
@@ -154,6 +158,10 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             return
         }
         if m.webView !== web { return }
+        if let v = d["veil"] as? Bool {   // the page: true = the first hello is coming (stay hidden), false = show him now
+            if !v { if veiled && !helloOpen { veil(false) } } else if veiled && !helloOpen { unveilLater(30) }
+            return
+        }
         if let t = d["typing"] as? Bool { typing = t; return }
         if let mini = d["mini"] as? Bool { return setMini(mini) }
         menuOpen = d["menu"] as? Bool ?? false
@@ -195,9 +203,33 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         s.level = window.level
         s.makeKeyAndOrderFront(nil)
         helloOpen = name.hasPrefix("hello")
-        if helloOpen { window.orderOut(nil) }   // the first hello has his face in it: one Lenny on screen, not two (Cody 12-13)
+        if helloOpen { veil(true) }   // the first hello has his face in it: one Lenny on screen, not two (Cody 12-13)
     }
     var helloOpen = false
+    // Veiled: invisible and click-through, but still ordered in, with WebKit's occlusion check off, so his page runs at
+    // full speed. A hidden window (orderOut, or occluded) gets throttled: its audio ran at ~57% of real time, so his
+    // ears (mic + voice detector) dropped audio for the whole first hello and missed the first thing said after it.
+    var veiled = false
+    var unveilAt = 0
+    func veil(_ on: Bool) {
+        veiled = on
+        window.alphaValue = on ? 0 : 1
+        window.ignoresMouseEvents = on
+        let sel = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")   // private WebKit switch; skipped if it's gone
+        if web.responds(to: sel) {
+            typealias F = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(web.method(for: sel), to: F.self)(web, sel, !on)
+        }
+        if !on { unveilAt += 1; window.makeKeyAndOrderFront(nil) }
+    }
+    func unveilLater(_ secs: Double) {   // safety net: whatever goes wrong, he shows up in the end
+        unveilAt += 1
+        let my = unveilAt
+        DispatchQueue.main.asyncAfter(deadline: .now() + secs) { [weak self] in
+            guard let me = self, me.unveilAt == my, me.veiled, !me.helloOpen else { return }
+            me.veil(false)
+        }
+    }
     var panelBase = NSSize(width: 300, height: 400)   // the least a panel needs to show without scrolling
     // The panel opens in the middle of the screen his window is on, at the size it needs
     func lights(_ on: Bool, animate: Bool = true) {
@@ -218,7 +250,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         guard let s = side else { return }
         window.removeChildWindow(s)
         s.orderOut(nil)
-        if helloOpen { helloOpen = false; window.orderFront(nil) }
+        if helloOpen { helloOpen = false; veil(false) }
         sideWeb?.loadHTMLString("", baseURL: nil)
         web.evaluateJavaScript("window.__fromPanel && window.__fromPanel({closed: true})", completionHandler: nil)
         window.makeKeyAndOrderFront(nil)
@@ -318,6 +350,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         }.resume()
     }
     func fail(_ msg: String) {
+        if veiled { veil(false) }   // an error he can't show while invisible
         web.loadHTMLString("<body style='background:#060908;color:#efe6d2;font:17px Helvetica;display:grid;place-items:center;height:100vh;margin:0'><p>\(msg)</p></body>", baseURL: nil)
     }
 

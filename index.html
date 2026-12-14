@@ -673,7 +673,9 @@
 </head>
 <body data-state="idle">
 <script>const MUSIC = false;   // no music (it crackled). Flip to bring it back.</script>
-<script>if (/[?&]panel=/.test(location.search)) document.documentElement.classList.add('sidewin'); if (window.__panels) document.documentElement.classList.add('inapp')</script>
+<script>if (/[?&]panel=/.test(location.search)) document.documentElement.classList.add('sidewin'); if (window.__panels) document.documentElement.classList.add('inapp')
+// the app starts his window invisible: first thing, say whether the first hello is coming (stay hidden) or not (show him now)
+if (window.__panels && !/[?&]panel=/.test(location.search)) try { window.webkit.messageHandlers.lenny.postMessage({ veil: !localStorage.getItem('lennyIntro') }); } catch (e) {}</script>
 
 <div class="room" id="room" aria-label="Lenny's room. Say Lenny, or click, to talk.">
   <button id="miniMute" type="button" aria-pressed="false" aria-label="Mute microphone" title="Mute your mic"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="4.5" y="1" width="5" height="8" rx="2.5" fill="currentColor"/><path d="M2.5 6.5a4.5 4.5 0 0 0 9 0M7 11v2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><path class="sl" d="M2 2l10 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
@@ -2259,7 +2261,7 @@ function closePanel() {
   if (APP && window.__panels) APP.postMessage({ panel: null }); else Side.close();
 }
 window.__fromPanel = msg => {
-  if (msg.closed) { sideOpen = null; helloOn = false; }
+  if (msg.closed) { if (helloOn) { earsTrace = Date.now() + 60000; plog(`hello closed: ears ${ears ? 'on' : 'off'}, hidden ${document.hidden}`); } sideOpen = null; helloOn = false; }
   if (msg.crew) crewCall();
   if (msg.speed) { prefs.tts[prefs.who] = Object.assign(vs(), { speed: +msg.speed }); save(); warmLines(); }
   if (msg.hear) {   // Settings › Hear him (logged step by step: Cody 12-12 said it does nothing)
@@ -2798,6 +2800,8 @@ earsLib.catch(() => { earsLibFailed = true; });
 //   onSpeechRealStart: you started talking while he was → he fades out
 //   onSpeechEnd: you finished a sentence → its text goes to him
 // mic fully off: detector gone, mic released (Chrome's red mic dot disappears)
+let earsTrace = 0;   // for a minute after the first hello, every start / misfire / end of speech goes to page.log (Cody 12-14: his first line was missed)
+const etrace = t => { if (Date.now() < earsTrace) plog('ears: ' + t); };
 let earsGen = 0;   // bumped on every close: a mic still opening when you mute is shut the moment it arrives
 function closeEars() {
   plog('ears off'); earsGen++; live.cancel();
@@ -2817,10 +2821,10 @@ async function openEars() {
     positiveSpeechThreshold: prefs.sens, negativeSpeechThreshold: prefs.sens - .15,
     redemptionMs: 700, minSpeechMs: 250, preSpeechPadMs: 300,   // 700ms: 550 split real sentences at a mid-sentence pause
     onSpeechRealStart: () => { if (speaking) dip(true); },
-    onSpeechStart: () => { hearing = true; lastHeard = Date.now(); live.start(); },
-    onVADMisfire: () => { hearing = false; live.cancel(); dip(false); },
+    onSpeechStart: () => { etrace('speech started'); hearing = true; lastHeard = Date.now(); live.start(); },
+    onVADMisfire: () => { etrace('too short, dropped'); hearing = false; live.cancel(); dip(false); },
     onFrameProcessed: (probs, frame) => live.frame(frame),
-    onSpeechEnd: audio => { hearing = false; lastHeard = Date.now(); tm = { end: lastHeard }; live.end(audio); },
+    onSpeechEnd: audio => { etrace(`speech ended, ${(audio.length / 16000).toFixed(1)}s`); hearing = false; lastHeard = Date.now(); tm = { end: lastHeard }; live.end(audio); },
   });
   if (my !== earsGen || muted || paused) { e.destroy(); micRaw?.getTracks().forEach(t => t.stop()); micRaw = null; return; }
   ears = e; ears.start(); plog('ears on');
@@ -2836,6 +2840,7 @@ async function enter(auto = false) {
   try { await openEars(); }
   catch (e) {
     console.warn(e);
+    APP?.postMessage({ veil: false });   // no hello without ears: show him (the app was keeping him hidden for it)
     if (earsLibFailed) return sub('His ears didn’t load. Quit and reopen him.', { hint: true });
     sub(window.webkit?.messageHandlers?.lenny
       ? 'He can’t hear you. Allow Lenny in System Settings › Privacy & Security › Microphone, then reopen him.'
@@ -2865,6 +2870,7 @@ async function intro(nm) {
     openPanel('hello:' + JSON.stringify({ nm, nameOnly: prefs.nameOnly, voice, idle: F.idle, talk: F.talk,
       q: { who: prefs.who, speed: v0.speed, stability: v0.stability, similarity: v0.similarity } }));   // each step says its own line (Side › hello)
     introAt = Date.now(); plog('first hello');
+    setTimeout(() => plog(`during the hello: his page ${document.hidden ? 'HIDDEN (throttled: ears drop audio)' : 'visible (ears at full speed)'}`), 5000);
   };
   setTimeout(go, 1500);
 }
