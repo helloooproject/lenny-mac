@@ -1185,7 +1185,9 @@ const Side = (() => {
     // made on the voice's first 'playing' and the voice is routed through it only once the context runs: a
     // suspended context would silence him. If it never runs, the syllables stay faked (see the frame loop).
     let meter = null, mctx = null;
-    voice.addEventListener('playing', () => {
+    // OFF (Cody 12-14): routing his voice through an AudioContext made it sound harsh and sharp in the app, and the
+    // real meter pushed the glitch so high his face read as frozen. Faked syllables, as before.
+    if (false) voice.addEventListener('playing', () => {
       if (mctx) return;
       try { mctx = new AudioContext(); } catch (e) { mctx = { state: 'none' }; plog('hello meter: off (no AudioContext), syllables faked'); return; }
       const hook = () => {
