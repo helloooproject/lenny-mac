@@ -679,7 +679,7 @@
 <script>const MUSIC = false;   // no music (it crackled). Flip to bring it back.</script>
 <script>if (/[?&]panel=/.test(location.search)) document.documentElement.classList.add('sidewin'); if (window.__panels) document.documentElement.classList.add('inapp')
 // the app starts his window invisible: first thing, say whether the first hello is coming (stay hidden) or not (show him now)
-if (window.__panels && !/[?&]panel=/.test(location.search)) try { window.webkit.messageHandlers.lenny.postMessage({ veil: !localStorage.getItem('lennyIntro') }); } catch (e) {}</script>
+if (window.__panels && !/[?&]panel=/.test(location.search)) try { window.webkit.messageHandlers.lenny.postMessage({ veil: false }); } catch (e) {}</script>
 
 <div class="room" id="room" aria-label="Lenny's room. Say Lenny, or click, to talk.">
   <button id="miniMute" type="button" aria-pressed="false" aria-label="Mute microphone" title="Mute your mic"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="4.5" y="1" width="5" height="8" rx="2.5" fill="currentColor"/><path d="M2.5 6.5a4.5 4.5 0 0 0 9 0M7 11v2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><path class="sl" d="M2 2l10 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
@@ -1081,10 +1081,17 @@ const Side = (() => {
     draw();
   }
 
+  // first launch: he's up, then this asks whether to take the tour (Cody 12-14: optional)
+  function tour() {
+    document.documentElement.classList.add('light');
+    el.replaceChildren(h('h4', {}, 'Want a quick tour?'),
+      h('p', { class: 'para' }, 'About a minute: how to talk to him, what he keeps, mute and the menu. You can take it any time from Help.'),
+      foot(btn('Not now', close, 'dim'), btn('Take the tour', () => post({ tour: true }))));
+  }
   function help() {
     document.documentElement.classList.add('light');   // same white card as Done
     const sec = (t, ...ps) => [h('p', { class: 'para hk' }, t), ...ps.map(x => h('p', { class: 'para' }, x))];
-    el.replaceChildren(h('h4', {}, 'Help', h('span', {}, 'what he can do')), h('div', { class: 'paras' },
+    el.replaceChildren(h('h4', {}, 'Help', h('span', {}, 'what he can do')), foot(btn('Take the tour', () => post({ tour: true }))), h('div', { class: 'paras' },
       sec('Stuck?',
         'Ask him to fix it. He is Claude Code, so he can read and change his own setup, check his logs and tell you what went wrong.'),
       sec('Voice, face and name',
@@ -1306,7 +1313,7 @@ const Side = (() => {
   const open = name => {
     el.hidden = false;
     const [nm, arg] = (name || '').split(/:(.*)/s);   // "edit:<key>" edits that one (plain "edit" = the one you're talking to)
-    clearInterval(workT); ({ new: newOne, edit, tune, mission, help, recap, work, requests, hello }[nm] || close)(arg);
+    clearInterval(workT); ({ new: newOne, edit, tune, mission, help, recap, work, requests, hello, tour }[nm] || close)(arg);
   };
   // easy to close: a × in the corner (added after each render), Esc, or a click anywhere outside it
   new MutationObserver(() => {
@@ -2320,6 +2327,7 @@ function closePanel() {
 window.__fromPanel = msg => {
   if (msg.closed) { if (helloOn) { earsTrace = Date.now() + 60000; plog(`hello closed: ears ${ears ? 'on' : 'off'}, hidden ${document.hidden}`); } sideOpen = null; helloOn = false; }
   if (msg.crew) crewCall();
+  if (msg.tour) setTimeout(() => startTour(), 300);   // the tour card's yes (or Help's): its window closes, the hello opens
   if (msg.speed) { prefs.tts[prefs.who] = Object.assign(vs(), { speed: +msg.speed }); save(); warmLines(); }
   if (msg.hear) {   // Settings › Hear him (logged step by step: Cody 12-12 said it does nothing)
     plog(`hear him: asked (ac ${ac.state}, speaking ${speaking}, muted ${muted}, paused ${paused})`);
@@ -2914,22 +2922,28 @@ async function enter(auto = false) {
 let introAt = 0, introSpeaking = false;   // introSpeaking: only stop (said or clicked) cuts the first hello off
 async function intro(nm) {
   if (localStorage.getItem('lennyIntro')) return;
-  const v = await fetch('/api/voice').then(r => r.json()).catch(() => ({}));
-  const voice = v.kind === 'elevenlabs' ? 'el' : v.has_key ? 'key' : 'none';   // the last step of the hello warns about the Mac voice
   // waits until he's free (a boot warm-up or a line can be under way), then says it once; marked done only once said
   const t0 = Date.now();
   const go = () => {
     if (localStorage.getItem('lennyIntro')) return;
     if ((speaking || brainBusy || hearing) && Date.now() - t0 < 60000) return setTimeout(go, 1000);
     localStorage.setItem('lennyIntro', '1');
+    openPanel('tour'); plog('first launch: asked about the tour');
+  };
+  setTimeout(go, 1500);
+}
+async function startTour(nm) {
+  nm = nm || $('entryName').textContent || 'Lenny';
+  const v = await fetch('/api/voice').then(r => r.json()).catch(() => ({}));
+  const voice = v.kind === 'elevenlabs' ? 'el' : v.has_key ? 'key' : 'none';   // the last step of the hello warns about the Mac voice
+  {
     const F = FACES[faceNow] || FACES.lenny;
     const v0 = vs(); helloOn = true;
     openPanel('hello:' + JSON.stringify({ nm, nameOnly: prefs.nameOnly, voice, idle: F.idle, talk: F.talk, cut: F.cut,
       q: { who: prefs.who, speed: v0.speed, stability: v0.stability, similarity: v0.similarity } }));   // each step says its own line (Side › hello)
     introAt = Date.now(); plog('first hello');
     setTimeout(() => plog(`during the hello: his page ${document.hidden ? 'HIDDEN (throttled: ears drop audio)' : 'visible (ears at full speed)'}`), 5000);
-  };
-  setTimeout(go, 1500);
+  }
 }
 // a plain Mac voice sounds robotic: say once (first three launches) where the free better ones are
 async function voiceTip() {
