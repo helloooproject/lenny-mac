@@ -626,6 +626,8 @@
   html.light .side .rc-body{margin-top:24px} html.light .side .wk{gap:28px} html.light .side .paras{margin-top:20px}
   html.light .rq .rq-i + .rq-i{margin-top:14px} html.light .rq .rq-i .rq-s{margin-top:4px}
   /* Allow and To copy: the same card, over his window */
+  .side .ap-cmd{margin-top:14px;padding:12px 14px;border-radius:8px;background:#f2efe8;color:var(--k-ink);font:14px/1.5 Menlo,ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
+  .side .para.dim{color:var(--k-ink2)}
   #approve .ap,#copyCard .ap{width:min(520px,100%);padding:28px 28px 22px;font:16px/1.5 var(--k-font);color:var(--k-ink);background:#fff;border-radius:14px}
   #approve .ap-hd,#copyCard .ap-hd{font:var(--k-title);letter-spacing:-.03em;color:var(--k-ink)}
   #approve .ap-what{margin-top:16px;font:16px/1.5 var(--k-font)}
@@ -995,6 +997,33 @@ const Side = (() => {
 
   // Help: everything he does, in a few lines each. Only opens when asked (Menu › Help)
   // Done: what he did, in its own white card in the middle of the screen (opened from the "Done ·" chip)
+  // Allow?: Claude Code wants to do something that needs your OK. Its own window, front and center like Settings (Cody 12-14).
+  // Esc = Don't allow (the safe answer). The main window closes it when the ask is answered or gone.
+  async function allow(who) {
+    document.documentElement.classList.add('light');
+    const r = await fetch('/api/approve', { method: 'POST', body: '{}' }).then(x => x.json()).catch(() => null);
+    const w = r?.waiting || [];
+    if (!w.length) return close();
+    const a = w[0], name = who || 'Lenny';
+    const plain = a.what || (a.tool === 'Bash' ? 'Run a command' : `Use ${a.tool}`);
+    const err = h('p', { class: 'err' });
+    const answer = async ok => {
+      el.querySelectorAll('button').forEach(b => b.disabled = true);
+      const res = await fetch('/api/approve', { method: 'POST', body: JSON.stringify({ id: a.id, allow: ok }) }).then(x => x.json()).catch(() => null);
+      if (!res) { err.textContent = 'Lenny’s server didn’t answer. Try again.'; el.querySelectorAll('button').forEach(b => b.disabled = false); return; }
+      post({ allowed: a.id }); allow(who);   // the next one waiting, or close
+    };
+    removeEventListener('keydown', allow.esc, true);
+    allow.esc = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); removeEventListener('keydown', allow.esc, true); answer(false); } };
+    addEventListener('keydown', allow.esc, true);
+    el.replaceChildren(h('h4', {}, `${name} needs your OK`),
+      h('p', { class: 'para' }, plain),
+      a.command && h('div', { class: 'ap-cmd' }, a.command),
+      w.length > 1 && h('p', { class: 'para dim' }, `${w.length - 1} more waiting after this one`),
+      err,
+      foot(btn('Don’t allow', () => answer(false), 'dim'), btn('Allow', () => answer(true))));
+    requestAnimationFrame(() => { const f = el.querySelector('.foot'); if (APP && f) APP.postMessage({ fit: Math.ceil(f.getBoundingClientRect().bottom + 28) }); });
+  }
   function recap(arg) {
     let r = {}; try { r = JSON.parse(arg || '{}'); } catch (e) {}
     document.documentElement.classList.add('light');
@@ -1318,7 +1347,7 @@ const Side = (() => {
   const open = name => {
     el.hidden = false;
     const [nm, arg] = (name || '').split(/:(.*)/s);   // "edit:<key>" edits that one (plain "edit" = the one you're talking to)
-    clearInterval(workT); ({ new: newOne, edit, tune, mission, help, recap, work, requests, hello, tour }[nm] || close)(arg);
+    clearInterval(workT); ({ new: newOne, edit, tune, mission, help, recap, work, requests, hello, tour, allow }[nm] || close)(arg);
   };
   // easy to close: a × in the corner (added after each render), Esc, or a click anywhere outside it
   new MutationObserver(() => {
@@ -2330,6 +2359,8 @@ function closePanel() {
   if (APP && window.__panels) APP.postMessage({ panel: null }); else Side.close();
 }
 window.__fromPanel = msg => {
+  if (msg.closed && sideOpen?.startsWith('allow')) apShown = '';   // closed without an answer: it comes back while the ask waits
+  if (msg.allowed) apShown = '';
   if (msg.closed) { if (helloOn) { earsTrace = Date.now() + 60000; plog(`hello closed: ears ${ears ? 'on' : 'off'}, hidden ${document.hidden}`); } sideOpen = null; helloOn = false; }
   if (msg.crew) crewCall();
   if (msg.tour) setTimeout(() => startTour(), 300);   // the tour card's yes (or Help's): its window closes, the hello opens
@@ -3131,12 +3162,16 @@ async function pollApprove() {
   const r = await fetch('/api/approve', { method: 'POST', body: '{}' }).then(x => x.json()).catch(() => null);
   if (r?.copy) showCopy(r.copy);
   const w = r?.waiting || [];
-  if (!w.length) { if (!apBox.hidden) { apBox.hidden = true; apBox.replaceChildren(); } apShown = ''; return; }   // answered (or gone): the card closes
+  if (!w.length) { if (!apBox.hidden) { apBox.hidden = true; apBox.replaceChildren(); } if (sideOpen?.startsWith('allow')) closePanel(); apShown = ''; return; }   // answered (or gone): the card closes
   const a = w[0];
   if (apShown === a.id) return;
   apShown = a.id;
   const who = crew?.crew?.find(x => x.key === a.who)?.name || $('entryName').textContent || 'Lenny';
   const plain = a.what || (a.tool === 'Bash' ? 'Run a command' : `Use ${a.tool}`);
+  if (APP && window.__panels) {   // the app: its own window, mid-screen and in front (Cody 12-14)
+    if (APP && document.body.classList.contains('mini')) APP.postMessage({ mini: false });
+    openPanel('allow:' + who);
+  } else {
   apBox.innerHTML = `<div class="ap" role="alertdialog" aria-label="${escH(who)} needs your OK">
     <div class="ap-hd">${escH(who)} needs your OK</div>
     <p class="ap-what">${escH(plain)}</p>
@@ -3155,6 +3190,7 @@ async function pollApprove() {
   apBox.hidden = false;
   document.body.classList.remove('menu');
   if (APP && document.body.classList.contains('mini')) APP.postMessage({ mini: false });   // back from the badge to show it
+  }
   if (!apTold.has(a.id)) {
     apTold.add(a.id);
     plog(`approve: asked: ${a.tool}: ${a.command.slice(0, 120)}`);

@@ -431,7 +431,7 @@ def char_voice(ch):
 
 def is_eleven(v):
     """An ElevenLabs voice (a voices.json key) that can speak now: only with a key."""
-    return bool(KEY) and v in VOICES
+    return bool(KEY) and not KEY_BAD and v in VOICES
 
 
 def usable_voice(v):
@@ -1767,6 +1767,9 @@ def for_ear(text):
     return re.sub(r"\bsec\b", "sek", text, flags=re.I)
 
 
+KEY_BAD = ""  # ElevenLabs refused the key (wrong, or missing text-to-speech permission): the Mac voice until he restarts
+
+
 def say_stream(who, text, speed, stability, similarity, prev=""):
     """PAID. Text to voice with ElevenLabs eleven_v4, streamed so he starts talking in ~0.5s.
     `prev` = his previous line; v4 uses it to keep the same tone from line to line."""
@@ -1797,7 +1800,11 @@ def say_stream(who, text, speed, stability, similarity, prev=""):
             if e.code == 429 and attempt < 3:
                 time.sleep(0.4 * (attempt + 1))
                 continue
-            raise RuntimeError(f"ElevenLabs said {e.code}: {e.read().decode(errors='replace')[:200]}") from e
+            body = e.read().decode(errors="replace")[:200]
+            if e.code in (401, 403):
+                global KEY_BAD
+                KEY_BAD = "missing text-to-speech permission" if "permission" in body else "key refused"
+            raise RuntimeError(f"ElevenLabs said {e.code}: {body}") from e
 
 
 # His "chest": +4dB low shelf at 220Hz, baked into the mp3 here because WebKit (Lenny.app) plays the
@@ -1949,7 +1956,7 @@ def native_voice():
         v = ""
     if v and installed_voices() and v not in installed_voices():
         v = ""  # named a voice that isn't on this Mac
-    if not v and (not KEY or NATIVE_FILE.exists()):
+    if not v and (not KEY or KEY_BAD or NATIVE_FILE.exists()):
         mv = mac_voices()
         v = mv[0] if mv else "Samantha"
     return v
@@ -1962,6 +1969,7 @@ def voice_status():
         "voice": v,
         "kind": kind,
         "has_key": bool(KEY),
+        "key_problem": KEY_BAD,
         "better": [n for n in mac_voices() if "Premium" in n or "Enhanced" in n],
     }
 
@@ -2036,10 +2044,22 @@ class SayJob:
                 )
             else:
                 t0 = time.time()
-                up = say_stream(who, line, speed, stability, similarity, prev)
-                t_el = time.time() - t0
-                log_cost("say", up.headers.get("character-cost"), f"{len(line)} chars, voice {who}")
-                up = pitch_shift(up, pitch)  # always: pitch (if any) + chest EQ
+                try:
+                    up = say_stream(who, line, speed, stability, similarity, prev)
+                except RuntimeError:
+                    if not KEY_BAD:
+                        raise
+                    up = None  # key refused: say this same line in the Mac voice, never silence (Cody 12-14)
+                if up is None:
+                    mv = native_voice()
+                    print(f"[voice] {who}: ElevenLabs refused the key ({KEY_BAD}), using {mv}", flush=True)
+                    good = "Premium" in mv or "Enhanced" in mv
+                    up = pitch_shift(native_say(mv, line, speed * (0.8 if good else 1)), 0 if good else pitch, "aiff", natural=good)
+                    who = mv
+                else:
+                    t_el = time.time() - t0
+                    log_cost("say", up.headers.get("character-cost"), f"{len(line)} chars, voice {who}")
+                    up = pitch_shift(up, pitch)  # always: pitch (if any) + chest EQ
             first = True
             while True:
                 chunk = up.read(4096)
