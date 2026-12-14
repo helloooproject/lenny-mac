@@ -1137,6 +1137,7 @@ def _claude_brain(text, on_work=None, warm=False, on_say=None):
         # speak as he writes: each finished sentence goes out the moment it exists, until he starts real work
         # (then the final answer is spoken whole, as before). `said` is what already went out.
         sbuf, said, live = "", "", bool(on_say) and not warm
+        mbuf = ""  # his words between two steps of a job (a step just landed): said as soon as the next step starts
         for attempt in (1, 2):  # if the kept process died before it took the line, start it again once
             pr = brain_proc()
             q = _brain["q"]
@@ -1176,6 +1177,7 @@ def _claude_brain(text, on_work=None, warm=False, on_say=None):
                     d = e.get("delta") or {}
                     et = e.get("type")
                     if et == "message_start":
+                        mbuf = ""
                         tok["done"] += max(tok["usage"], tok["chars"] // 4)
                         tok["chars"] = tok["usage"] = 0
                     elif et == "content_block_delta":
@@ -1201,6 +1203,12 @@ def _claude_brain(text, on_work=None, warm=False, on_say=None):
                             said += chunk
                             sbuf = sbuf[len(chunk) :]
                         continue
+                    if live and worked and et == "content_block_delta" and d.get("type") == "text_delta":
+                        mbuf += d.get("text") or ""
+                        continue
+                    if live and worked and et == "content_block_start" and block.get("type") == "tool_use" and mbuf.strip():
+                        on_say(mbuf.strip())  # "Geese is playing." while he goes on to the next thing (Cody 12-14: no silent lag)
+                        mbuf = ""
                     if (
                         e.get("type") == "content_block_start"
                         and block.get("type") == "tool_use"
