@@ -1096,7 +1096,7 @@ const Side = (() => {
   function help() {
     document.documentElement.classList.add('light');   // same white card as Done
     const sec = (t, ...ps) => [h('p', { class: 'para hk' }, t), ...ps.map(x => h('p', { class: 'para' }, x))];
-    el.replaceChildren(h('h4', {}, 'Help', h('span', {}, 'what he can do')), foot(btn('Take the tour', () => post({ tour: true }))), h('div', { class: 'paras' },
+    el.replaceChildren(h('h4', {}, 'Help', h('span', {}, 'what he can do')), h('div', { class: 'paras' },
       sec('Stuck?',
         'Ask him to fix it. He is Claude Code, so he can read and change his own setup, check his logs and tell you what went wrong.'),
       sec('Voice, face and name',
@@ -2920,7 +2920,7 @@ async function enter(auto = false) {
   const nm = $('entryName').textContent || 'Lenny';
   sub(prefs.nameOnly ? `Say “${nm}” to talk.` : `Just talk. ${nm}’s listening.`, { hint: true, hold: 6000 });
   voiceTip();
-  intro(nm);
+  // no first-launch tour (Cody 12-14: removed; it broke too often to trust). Help explains everything.
 }
 // the very first launch only: he onboards himself, out loud, a line at a time with captions (Cody 12-13):
 // who he is, how to get his attention, what he logs and what goes to Claude, a better voice, mute + Menu, a tour
