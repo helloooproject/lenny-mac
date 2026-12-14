@@ -1145,7 +1145,7 @@ const Side = (() => {
     // Anyone talking has its own takes of the two steps that differ (fred-1-any, fred-6-any): without them that
     // hello fell back to the Mac voice (Cody 12-14). Renamed: said live in his own voice.
     const recorded = nm === 'Lenny';
-    const REC = 6;   // bump when a recording changes: WebKit keeps a stale copy of a replaced file and then stalls on it
+    const REC = 7;   // bump when a recording changes: WebKit keeps a stale copy of a replaced file and then stalls on it
     const clipFor = k => !recorded ? '' : (k < steps.length - 1 ? `assets/hello/fred-${k}${!named && (k === 1 || k === 6) ? '-any' : ''}.mp3` : `assets/hello/fred-${steps.length - 1}-${a.voice || 'none'}.mp3`) + '?r=' + REC;
     if (a.dump) { document.title = JSON.stringify(steps.map(x => x[1])); }   // for making the recordings
     const spoken = t => t.replace(/[’‘]/g, "'").replace(/[“”]/g, '').replace(/×/g, 'x').replace(/›/g, ',');
