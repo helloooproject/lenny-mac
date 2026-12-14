@@ -1242,6 +1242,7 @@ const Side = (() => {
       let mixT = 0, level = 0, peak = 0, speakSince = 0, wasTalking = false;
       const frame = now => {
         if (!cv.isConnected) { voice.pause(); mctx?.close?.().catch(() => {}); return; }
+        if (on && now - (frame.logAt || 0) > 2000) { frame.logAt = now; plog(`hello face: talk t=${talk.currentTime.toFixed(2)} paused=${talk.paused} idle t=${idle.currentTime.toFixed(2)} level=${level.toFixed(2)}`); }
         if (idle.paused && now - (frame.kick || 0) > 1000) { frame.kick = now; idle.play().catch(() => {}); if (on) talk.play().catch(() => {}); }
         const w = cv.clientWidth * 2 | 0, hh = cv.clientHeight * 2 | 0;
         if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; gl.viewport(0, 0, w, hh); }
@@ -1264,7 +1265,11 @@ const Side = (() => {
         raw = Math.max(raw, burst);
         if (stage.classList.contains('grey')) raw = -1;   // muted step: grey, and no glitch at all
         level = raw < 0 ? 0 : level + (raw - level) * (raw > level ? .5 : .15);   // jump up on a syllable, ease down after
-        const okI = up(0, tI, idle), okT = mixT > .01 && up(1, tT, talk);
+        // upload a video frame only when it changed, as his own window does: two 1600x900 uploads on every refresh
+        // (120 a second on a ProMotion screen) starved the clips' decoding and his face stood still while it glitched (Cody 12-14)
+        const nI = idle.currentTime !== frame.lastI, showT = mixT > .01, nT = showT && talk.currentTime !== frame.lastT;
+        const okI = nI ? up(0, tI, idle) : idle.readyState >= 2, okT = showT && (nT ? up(1, tT, talk) : talk.readyState >= 2);
+        if (nI) frame.lastI = idle.currentTime; if (nT) frame.lastT = talk.currentTime;
         if (okI || okT) {
           stage.classList.add('holo');
           gl.uniform1f(uMix, okT ? mixT : 0); gl.uniform1f(uLevel, level); gl.uniform1f(uTime, now / 1000); gl.uniform1f(uAsp, w / hh);
