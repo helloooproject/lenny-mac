@@ -1141,7 +1141,7 @@ const Side = (() => {
     // Anyone talking has its own takes of the two steps that differ (fred-1-any, fred-6-any): without them that
     // hello fell back to the Mac voice (Cody 12-14). Renamed: said live in his own voice.
     const recorded = nm === 'Lenny';
-    const REC = 5;   // bump when a recording changes: WebKit keeps a stale copy of a replaced file and then stalls on it
+    const REC = 6;   // bump when a recording changes: WebKit keeps a stale copy of a replaced file and then stalls on it
     const clipFor = k => !recorded ? '' : (k < steps.length - 1 ? `assets/hello/fred-${k}${!named && (k === 1 || k === 6) ? '-any' : ''}.mp3` : `assets/hello/fred-${steps.length - 1}-${a.voice || 'none'}.mp3`) + '?r=' + REC;
     if (a.dump) { document.title = JSON.stringify(steps.map(x => x[1])); }   // for making the recordings
     const spoken = t => t.replace(/[’‘]/g, "'").replace(/[“”]/g, '').replace(/×/g, 'x').replace(/›/g, ',');
@@ -1177,9 +1177,27 @@ const Side = (() => {
         talk.readyState >= 1 ? go() : talk.addEventListener('loadedmetadata', go, { once: true }); }
       on = yes; stage.classList.toggle('on', yes);
     };
-    // the same hologram as his own window: his face tears and splits colour on every syllable, and glitches
-    // when it switches between breathing and talking. No meter here (his voice plays in his own window), so the
-    // syllables are faked while he talks. Without WebGL the two clips just crossfade.
+    // his voice's loudness, frame by frame, as in his own window: an analyser on the hello's voice. The context is
+    // made on the voice's first 'playing' and the voice is routed through it only once the context runs: a
+    // suspended context would silence him. If it never runs, the syllables stay faked (see the frame loop).
+    let meter = null, mctx = null;
+    voice.addEventListener('playing', () => {
+      if (mctx) return;
+      try { mctx = new AudioContext(); } catch (e) { mctx = { state: 'none' }; plog('hello meter: off (no AudioContext), syllables faked'); return; }
+      const hook = () => {
+        if (meter || mctx.state !== 'running') return;
+        try {
+          const src = mctx.createMediaElementSource(voice), an = mctx.createAnalyser(); an.fftSize = 1024;
+          src.connect(mctx.destination); src.connect(an); meter = an;
+          plog(`hello meter: live (analyser on the voice, ${mctx.sampleRate} Hz)`);
+        } catch (e) { mctx.onstatechange = null; plog('hello meter: off (' + e.message + '), syllables faked'); }
+      };
+      mctx.onstatechange = hook; mctx.resume().then(hook, () => {}); hook();
+      setTimeout(() => { if (!meter && mctx.state !== 'running') plog(`hello meter: off (context ${mctx.state}), syllables faked`); }, 3000);
+    });
+    // the same hologram as his own window: his face tears and splits colour on every syllable of his voice (the
+    // meter above), and glitches at the idle loop's inner cut, its wrap, and between breathing and talking.
+    // Without WebGL the two clips just crossfade.
     (() => {
       const cv = h('canvas', { class: 'hl-c' }), gl = cv.getContext('webgl', { premultipliedAlpha: false });
       if (!gl) return;
@@ -1214,18 +1232,34 @@ const Side = (() => {
       gl.uniform1i(gl.getUniformLocation(pr, 'idle'), 0); gl.uniform1i(gl.getUniformLocation(pr, 'talk'), 1);
       const U = n => gl.getUniformLocation(pr, n), uMix = U('mixT'), uLevel = U('level'), uTime = U('time'), uAsp = U('aspect');
       const up = (u, t, v) => { if (v.readyState < 2) return false; gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); return true; };
-      let mixT = 0, level = 0;
+      // the idle loop's inner cut (FACES in his window: Lenny 7.64s, Leela none); his window passes it, else by clip
+      const cut0 = [].concat(a.cut ?? (/woman/.test(idle.getAttribute('src')) ? [] : 7.64));
+      const buf = new Float32Array(1024);
+      let mixT = 0, level = 0, peak = 0, speakSince = 0, wasTalking = false;
       const frame = now => {
-        if (!cv.isConnected) { voice.pause(); return; }
+        if (!cv.isConnected) { voice.pause(); mctx?.close?.().catch(() => {}); return; }
         if (idle.paused && now - (frame.kick || 0) > 1000) { frame.kick = now; idle.play().catch(() => {}); if (on) talk.play().catch(() => {}); }
         const w = cv.clientWidth * 2 | 0, hh = cv.clientHeight * 2 | 0;
         if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; gl.viewport(0, 0, w, hh); }
-        mixT += ((on ? 1 : 0) - mixT) * .2;
-        let raw = on ? .2 + .55 * Math.abs(Math.sin(now / 95) * Math.sin(now / 41)) : 0;   // fake syllables
-        if (stage.classList.contains('grey')) raw = -1;   // muted: no glitch at all
-        if (idle.currentTime < .3 && !idle.paused) raw = Math.max(raw, (.3 - idle.currentTime) / .3 * .75);   // the idle loop's wrap
-        if (mixT > .06 && mixT < .94) raw = Math.max(raw, .7);                                                // breathing <-> talking
-        level = raw < 0 ? 0 : level + (raw - level) * (raw > level ? .5 : .15);
+        // from here on, the same as his own window's frame loop (same numbers): the voice's loudness (RMS x 7)
+        const talking = on;
+        let raw = 0;
+        if (meter && talking) { meter.getFloatTimeDomainData(buf); let s2 = 0; for (const v of buf) s2 += v * v; raw = Math.min(1, Math.sqrt(s2 / buf.length) * 7); }
+        if (talking && !wasTalking) { speakSince = now; peak = 0; }
+        wasTalking = talking;
+        peak = Math.max(peak, raw);
+        // no meter, or it reads (near) flat while he's audibly talking: fake syllables so his mouth and the glitch still go
+        if (talking && peak < .08 && now - speakSince > 300) raw = .2 + .55 * Math.abs(Math.sin(now / 95) * Math.sin(now / 41));
+        mixT += ((talking ? 1 : 0) - mixT) * .2;   // the talking face stays up for the whole line, pauses included
+        // glitch at each switch inside the idle loop (its inner cut, and the wrap back to the start) and talk <-> idle
+        const it = idle.currentTime, cuts = cut0.concat((idle.duration || 11.56) - .2);
+        let burst = 0;
+        if (!idle.paused) for (const c0 of cuts) { const d = it - c0; if (d > -.05 && d < .5) burst = Math.max(burst, Math.sin(Math.min(1, (d + .05) / .5) * Math.PI) * .75); }
+        if (it < .3 && !idle.paused) burst = Math.max(burst, (.3 - it) / .3 * .75);
+        if (mixT > .06 && mixT < .94) burst = Math.max(burst, .7);
+        raw = Math.max(raw, burst);
+        if (stage.classList.contains('grey')) raw = -1;   // muted step: grey, and no glitch at all
+        level = raw < 0 ? 0 : level + (raw - level) * (raw > level ? .5 : .15);   // jump up on a syllable, ease down after
         const okI = up(0, tI, idle), okT = mixT > .01 && up(1, tT, talk);
         if (okI || okT) {
           stage.classList.add('holo');
@@ -2872,7 +2906,7 @@ async function intro(nm) {
     localStorage.setItem('lennyIntro', '1');
     const F = FACES[faceNow] || FACES.lenny;
     const v0 = vs(); helloOn = true;
-    openPanel('hello:' + JSON.stringify({ nm, nameOnly: prefs.nameOnly, voice, idle: F.idle, talk: F.talk,
+    openPanel('hello:' + JSON.stringify({ nm, nameOnly: prefs.nameOnly, voice, idle: F.idle, talk: F.talk, cut: F.cut,
       q: { who: prefs.who, speed: v0.speed, stability: v0.stability, similarity: v0.similarity } }));   // each step says its own line (Side › hello)
     introAt = Date.now(); plog('first hello');
     setTimeout(() => plog(`during the hello: his page ${document.hidden ? 'HIDDEN (throttled: ears drop audio)' : 'visible (ears at full speed)'}`), 5000);
