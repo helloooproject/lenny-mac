@@ -140,9 +140,13 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
               let d = m.body as? [String: Any] else { return }
         // the second window: {panel: name | null} opens / closes it, {toMain: {...}} goes on to the main page
         if let top = d["onTop"] as? Bool { setOnTop(top); return }   // Tune › Keep on top
-        if let h = d["fit"] as? Double { panelBase.height = min(max(h.rounded(), 220), 640); placePanel(); return }   // a panel sized to its content (Tune)
+        if let h = d["fit"] as? Double { panelBase.height = min(max(h.rounded(), 260), 820); placePanel(); return }   // a panel sized to its content (Tune)
         if d.keys.contains("panel") {
             if let name = d["panel"] as? String { openPanel(name) } else { closePanel() }
+            return
+        }
+        if let msg = d["toPanel"], let data = try? JSONSerialization.data(withJSONObject: msg), let js = String(data: data, encoding: .utf8) {
+            sideWeb?.evaluateJavaScript("window.__fromMain && window.__fromMain(\(js))", completionHandler: nil)   // main -> the second window (his voice started / stopped)
             return
         }
         if let msg = d["toMain"], let data = try? JSONSerialization.data(withJSONObject: msg), let js = String(data: data, encoding: .utf8) {
@@ -162,12 +166,12 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     var sideWeb: WKWebView?
     func openPanel(_ name: String) {
         if mini { return }
-        let isRecap = name.hasPrefix("recap") || name.hasPrefix("work")   // Working uses the same white mid-screen card as Done
-        let size = isRecap ? NSSize(width: 400, height: 460) : NSSize(width: 300, height: name == "tune" ? 500 : 400)
+        let size = NSSize(width: 560, height: 640)   // every card the same roomy window (Cody 12-13); Settings then fits its rows
         panelBase = size
         if side == nil {
             let cfg = WKWebViewConfiguration()
             cfg.userContentController.add(self, name: "lenny")
+            cfg.mediaTypesRequiringUserActionForPlayback = []   // the first hello speaks from this window
             let w = WKWebView(frame: .zero, configuration: cfg)
             w.setValue(false, forKey: "drawsBackground")
             w.uiDelegate = self
@@ -186,17 +190,20 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         guard let s = side, let w = sideWeb else { return }
         placePanel()
         w.load(URLRequest(url: URL(string: "http://localhost:\(port)/?panel=\(name)&top=\(window.level == .floating ? 1 : 0)")!))
-        if s.parent == nil { window.addChildWindow(s, ordered: .above) }
-        s.backgroundColor = (isRecap || name == "tune" || name == "help") ? .white : NSColor(red: 0.051, green: 0.051, blue: 0.047, alpha: 1)   // the Done card is white
+        // not a child window: it stays put mid-screen when you drag him around (Cody 12-13). Same level as his window, in front.
+        s.backgroundColor = .white   // every card is white now
         s.level = window.level
         s.makeKeyAndOrderFront(nil)
+        helloOpen = name.hasPrefix("hello")
+        if helloOpen { window.orderOut(nil) }   // the first hello has his face in it: one Lenny on screen, not two (Cody 12-13)
     }
+    var helloOpen = false
     var panelBase = NSSize(width: 300, height: 400)   // the least a panel needs to show without scrolling
     // The panel opens in the middle of the screen his window is on, at the size it needs
     func lights(_ on: Bool, animate: Bool = true) {
         let bs = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
         web?.evaluateJavaScript("document.documentElement.classList.toggle('hover', \(on))", completionHandler: nil)   // the page's hover-only bits follow the same mouse
-        bs.forEach { $0.isHidden = true }   // no red/yellow/green at all: ⌘Q / ⌘W / the menu bar close him
+        bs.forEach { $0.isHidden = true }   // no red/yellow/green at all (Cody 12-11): ⌘Q / ⌘W / the menu bar close him
     }
     var hovering = false
     var lastMouse = NSPoint.zero
@@ -211,6 +218,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         guard let s = side else { return }
         window.removeChildWindow(s)
         s.orderOut(nil)
+        if helloOpen { helloOpen = false; window.orderFront(nil) }
         sideWeb?.loadHTMLString("", baseURL: nil)
         web.evaluateJavaScript("window.__fromPanel && window.__fromPanel({closed: true})", completionHandler: nil)
         window.makeKeyAndOrderFront(nil)

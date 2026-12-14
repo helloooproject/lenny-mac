@@ -429,8 +429,15 @@ def char_voice(ch):
     return next((v for v in ch["mac"] if v in installed_voices()), native_voice())
 
 
+def is_eleven(v):
+    """An ElevenLabs voice (a voices.json key) that can speak now: only with a key."""
+    return bool(KEY) and v in VOICES
+
+
 def usable_voice(v):
     """`v` if it can actually speak right now, else the default voice for the current mode."""
+    if is_eleven(v):
+        return v
     if native_voice():
         return v if v in installed_voices() else native_voice()
     return v if v in VOICES else "fred"
@@ -454,7 +461,7 @@ def lenny_voice(crew, m):
             (c for c in crew if c.get("face") == "lenny"), None
         )
         v = have and have.get("voice")
-        if v and (v in installed_voices() or (not native_voice() and v in VOICES)):
+        if v and (v in installed_voices() or is_eleven(v)):
             m["voice"] = v
     return m
 
@@ -531,7 +538,7 @@ def crew_api(b):
         import uuid
 
         m = lenny_voice(crew, new_member(ch, "i" + uuid.uuid4().hex[:8], folder, a.get("name"), a.get("personality")))
-        if a.get("voice") in installed_voices() or (not native_voice() and a.get("voice") in VOICES):
+        if a.get("voice") in installed_voices() or is_eleven(a.get("voice")):
             m["voice"] = a["voice"]
         crew.append(m)
         t["crew"] = crew
@@ -601,7 +608,10 @@ def crew_api(b):
         # switching back to them: the answer comes with it, once
         **({"missed_reply": _missed.pop(t["active"])} if b.get("switch") and t["active"] in _missed else {}),
         "voices": (
-            {n: n.replace(" (English (US))", "").replace(" (English (UK))", " (UK)") for n in mac_voices()}
+            {
+                **({k: v.get("name", k) + " (ElevenLabs)" for k, v in VOICES.items()} if KEY else {}),
+                **{n: n.replace(" (English (US))", "").replace(" (English (UK))", " (UK)") for n in mac_voices()},
+            }
             if mac
             else {k: v.get("name", k) for k, v in VOICES.items()}
         ),
@@ -2011,7 +2021,7 @@ class SayJob:
     def run(self, who, line, speed, stability, similarity, prev, pitch, cached):
         try:
             who = usable_voice(who)  # this companion's voice, or the default if it can't speak right now
-            if native_voice():  # FREE: the Mac's own voice, chest EQ after
+            if not is_eleven(who) and native_voice():  # FREE: the Mac's own voice, chest EQ after
                 good = "Premium" in who or "Enhanced" in who  # natural voices: no pitch-down, a touch slower
                 up = pitch_shift(
                     native_say(who, line, speed * (0.8 if good else 1)), 0 if good else pitch, "aiff", natural=good
@@ -2025,9 +2035,7 @@ class SayJob:
             first = True
             while True:
                 chunk = up.read(4096)
-                if (
-                    first and chunk and not native_voice()
-                ):  # where the voice's time goes: ElevenLabs vs our sound filter
+                if first and chunk and is_eleven(who):  # where the voice's time goes: ElevenLabs vs our sound filter
                     print(
                         f"[say timing] elevenlabs {t_el * 1000:.0f}ms, first sound out {(time.time() - t0) * 1000:.0f}ms, {len(line)} chars",
                         flush=True,

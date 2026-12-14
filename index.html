@@ -7,6 +7,7 @@
 <link rel="icon" href="assets/favicon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/favicon-180.png">
 <style>
+  @font-face{font-family:'Apfel Grotezk';src:url(assets/fonts/ApfelGrotezk-Fett.woff2) format('woff2');font-weight:700;font-display:swap}   /* the site's headline font (OFL, assets/fonts) */
   :root{
     --umber:#1b130d; --tungsten:#f0b25c; --gold:#c8962e; --avocado:#6d6b33; --film:#efe6d2;
     --lamp:1;            /* room brightness, breathes with Lenny */
@@ -139,7 +140,7 @@
   @media (max-width:520px){.acts{flex-direction:column;align-items:flex-end;gap:10px}body.menu .ctrl{position:fixed;right:14px;top:50%;bottom:auto;transform:translateY(-50%)}}   /* small window: Tune / Terminal / Help stack, centred on the right edge */   /* small window: Tune / Terminal / Help stack at the right, clear of the faces */
   .row{display:flex;align-items:center;gap:12px}
   .row{transition:opacity .25s ease}
-  /* mic + minimize stay while the menu is open ; Tune/Terminal/Help stack above them */
+  /* mic + minimize stay while the menu is open (Cody 12-11); Tune/Terminal/Help stack above them */
   .row > *{display:none}
   #volMusic{display:none}   /* no music */
   :is(html:not(.inapp) body:hover,html.inapp.hover body):not(.paused) #muteBtn,:is(html:not(.inapp) body:hover,html.inapp.hover body):not(.paused) #musicBtn,body.muted:not(.paused) #muteBtn,body.muted:not(.paused) #musicBtn,:is(html:not(.inapp) body:hover,html.inapp.hover body):not(.paused) #hideBtn,body.paused #resumeBtn{display:block}
@@ -383,6 +384,21 @@
   html.light .side .x{color:rgba(27,19,13,.45)}
   html.light .side .dim{color:rgba(27,19,13,.55)}
   html.light .side .foot{border:0;margin:auto -24px -20px;padding:22px 24px 20px}
+  html.light .side select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%231b130d' fill-opacity='.5'/%3E%3C/svg%3E")}
+  html.light .side select option{background:#fff;color:#1b130d}
+  html.light .side input[type=text]{box-shadow:inset 0 -1px rgba(27,19,13,.2)}
+  html.light .side textarea{background:#f4f1ea;color:#1b130d}
+  /* Requests: what you asked, newest first; × takes one out */
+  .rq .rq-i{display:flex;align-items:flex-start;gap:10px} .rq .rq-i + .rq-i{margin-top:10px} .rq .rq-i > div{flex:1;min-width:0}
+  .rq .rq-i .rq-t{margin:0;font-size:14px;line-height:1.4;color:#1b130d}
+  .rq .rq-i .rq-s{margin:2px 0 0;font-size:12px;line-height:1.45;color:rgba(27,19,13,.55);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+  .rq .rq-i .rq-s.open{-webkit-line-clamp:unset;display:block}
+  .rq .none{color:rgba(27,19,13,.45);font-size:14px;margin:0}
+  .rq .qx{flex:none;width:26px;height:26px;margin:-3px 0 0 0;border-radius:50%;font-size:18px;line-height:26px;text-align:center;color:rgba(27,19,13,.5)!important}
+  .rq .qx:hover{background:rgba(27,19,13,.07);color:#1b130d!important}
+  .rq .qx{position:relative;font-size:0!important;padding:0}   /* the × is drawn, not typed: a font's × sits off-centre in its circle */
+  .rq .qx::before,.rq .qx::after{content:'';position:absolute;left:50%;top:50%;width:11px;height:1.5px;border-radius:1px;background:currentColor;transform:translate(-50%,-50%) rotate(45deg)}
+  .rq .qx::after{transform:translate(-50%,-50%) rotate(-45deg)}
   .rc-top{display:flex;align-items:center;gap:12px}
   .rc-face{width:52px;height:52px;border-radius:50%;object-fit:cover;flex:none}
   .rc-who{font:600 17px/1.2 "Helvetica Neue",Helvetica,Arial,sans-serif}
@@ -568,6 +584,91 @@
   #copyCard button{-webkit-appearance:none;appearance:none;border:0;cursor:pointer;font:600 14px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;border-radius:999px;padding:11px 18px}
   #copyCard .cp-close{background:transparent;color:#1d1c19;box-shadow:inset 0 0 0 1.5px #c9c3b6}
   #copyCard .cp-copy{background:#1d1c19;color:#fff;min-width:92px}
+
+  /* ================= THE CARD SYSTEM (Cody 12-13: "the hierarchy, random sizing") =================
+     Every white card (Settings, Edit, New, Mission, Help, Done, Working, Requests, Allow, To copy) uses ONLY these:
+     type  24 title · 16 body · 14 secondary · 12 label (caps)        ink  #1b130d · rgba(27,19,13,.55)
+     Card windows are roomy (560 wide, the app sizes them). Later rules win: this block is last on purpose. */
+  :root{--k-ink:#1b130d;--k-ink2:rgba(27,19,13,.55);--k-font:"Helvetica Neue",Helvetica,Arial,sans-serif}
+  html.light .side{padding:36px 36px 24px;font:16px/1.5 var(--k-font);color:var(--k-ink);--y:var(--k-ink);--y-dim:var(--k-ink2);--y-faint:rgba(27,19,13,.3)}
+  html.light .side .foot{margin:auto -36px -24px;padding:28px 36px 24px;font:500 15px/1 var(--k-font)}
+  html.light .side .foot button{font:inherit}
+  html.light .side .x{top:16px;right:16px}
+  /* titles */
+  html.light .side h4{font:700 26px/1.15 'Apfel Grotezk',var(--k-font);letter-spacing:-.01em;color:var(--k-ink);gap:10px;padding-right:40px}
+  html.light .side h4 span{font:400 14px/1.2 var(--k-font);color:var(--k-ink2)}
+  html.light .side .rc-who{font:700 26px/1.15 'Apfel Grotezk',var(--k-font);letter-spacing:-.01em}
+  html.light .side .rc-when{font:14px/1.3 var(--k-font);color:var(--k-ink2);margin-top:4px}
+  html.light .side .rc-top{gap:16px;padding-right:40px} html.light .side .rc-face{width:56px;height:56px}
+  /* labels: one style everywhere */
+  html.light .side .fl,html.light .side .wk-sec h5,html.light .side .para.hk{font:600 12px/1 var(--k-font);letter-spacing:.06em;text-transform:uppercase;color:var(--k-ink2);margin:0 0 10px}
+  html.light .side .paras > .para.hk{margin-top:32px} html.light .side .paras > .para.hk:first-child{margin-top:8px}
+  /* body */
+  html.light .side .fv,html.light .side select,html.light .side input[type=text]{font:16px/1.3 var(--k-font);color:var(--k-ink);padding-bottom:8px}
+  html.light .side .para,html.light .side .wk .wk-sec p,html.light .side .rc-body .rc-said,html.light .rq .rq-i .rq-t,html.light .side .trows .k{font:16px/1.5 var(--k-font);color:var(--k-ink)}
+  html.light .side .para{margin-top:10px} html.light .side .para + .para{margin-top:10px}
+  html.light .side .wk .wk-sec p.wk-now{font:500 16px/1.5 var(--k-font);color:var(--k-ink)}
+  html.light .side .opts{gap:18px} html.light .side .opts button{font:16px/1.3 var(--k-font);color:var(--k-ink2)} html.light .side .opts button.on,html.light .side .opts button:hover{color:var(--k-ink)}
+  html.light .side .char{font:14px/1.2 var(--k-font)} html.light .side .char .big{width:72px;height:72px}
+  /* secondary */
+  html.light .side .note2,html.light .side .err,html.light .side .trows .tip,html.light .side .rc-body .rc-ask,html.light .side .rc-body .rc-files,html.light .side .rc-body details,
+  html.light .side .wk .wk-sec p.wk-ask,html.light .side .wk .wk-sec p.wk-step,html.light .side .wk .wk-sec p.wk-now.wait,html.light .rq .rq-i .rq-s,html.light .rq .none{font:14px/1.5 var(--k-font);color:var(--k-ink2);font-weight:400}
+  html.light .side textarea{font:14px/1.6 var(--k-font);color:var(--k-ink)}
+  /* spacing: sections breathe, rows don't */
+  html.light .side .stack{margin-top:32px;gap:28px} html.light .side .trows{margin-top:28px;gap:24px} html.light .side .trows .k{margin-bottom:10px}
+  html.light .side .rc-body{margin-top:28px} html.light .side .wk{gap:28px} html.light .side .paras{margin-top:20px}
+  html.light .rq .rq-i + .rq-i{margin-top:14px} html.light .rq .rq-i .rq-s{margin-top:4px}
+  /* Allow and To copy: the same card, over his window */
+  #approve .ap,#copyCard .ap{width:min(520px,100%);padding:28px 28px 22px;font:16px/1.5 var(--k-font);color:var(--k-ink);background:#fff;border-radius:14px}
+  #approve .ap-hd,#copyCard .ap-hd{font:700 26px/1.15 'Apfel Grotezk',var(--k-font);letter-spacing:-.01em;color:var(--k-ink)}
+  #approve .ap-what{margin-top:10px;font:16px/1.5 var(--k-font)}
+  #approve .ap-more{font:14px/1.5 var(--k-font);color:var(--k-ink2)}
+  #approve .ap-cmd,#copyCard .ap-cmd{margin-top:14px;font:14px/1.5 Menlo,ui-monospace,monospace;background:#f2efe8;color:var(--k-ink)}
+  #approve .ap-ft,#copyCard .ap-ft{margin-top:22px}
+  #approve button,#copyCard button{font:500 15px/1 var(--k-font);padding:12px 20px}
+  html.light .side .foot{bottom:-24px}
+  html.light .side .wk .wk-sec p.rq-s{font:14px/1.5 var(--k-font);color:var(--k-ink2)}   /* beats the body rule for .wk p */
+  html.light:not(.sidewin) .side{width:min(560px,calc(100vw - 24px));height:min(640px,calc(100vh - 24px))}   /* in a browser: the same roomy card */
+  /* the first hello, in the website's look: bone paper, his face in a rounded frame, big Apfel Grotezk, a dark pill button */
+  html.hello,html.hello body{background:#efede7}
+  html.hello .side{position:fixed;inset:0;padding:22px 22px 24px;background:#efede7;color:#141412;overflow:hidden;display:flex;flex-direction:column}
+  html.hello .side .hl-stage{position:relative;flex:0 0 auto;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:#141412}
+  html.hello .side .hl-v{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 24%;transition:opacity .35s ease}
+  html.hello .side .hl-v.talk{opacity:0}
+  html.hello .side .hl-stage.on .hl-v.talk{opacity:1}
+  html.hello .side .hl-shade{display:none}
+  html.hello .side .hl-c{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+  html.hello .side .hl-pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s ease .25s;z-index:2;pointer-events:none}
+  html.hello .side .hl-c,html.hello .side .hl-v{transition:filter .7s ease}
+  html.hello .side .hl-stage.grey .hl-c,html.hello .side .hl-stage.grey .hl-v{filter:saturate(.15) brightness(.6)}
+  html.hello .side .hl-stage.pic .hl-pic{opacity:1}
+  html.hello .side .hl-stage.holo .hl-c{opacity:1}
+  html.hello .side .hl-card{flex:1;display:flex;flex-direction:column;padding:26px 8px 0}
+  html.hello .side .hl-words{flex:1}
+  html.hello .side .hl-in{animation:hlIn .4s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes hlIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  html.hello .side h4{font:700 40px/.98 'Apfel Grotezk',Arial,sans-serif;letter-spacing:-.03em;margin:0 0 12px;color:#141412;padding:0}
+  html.hello .side .hl-in p{font:17px/1.45 Arial,Helvetica,sans-serif;color:#3a3a37;margin:0;max-width:470px}
+  html.hello .side .hl-row{display:flex;align-items:center;justify-content:space-between}
+  html.hello .side .hl-dots{display:flex;gap:7px}
+  html.hello .side .hl-dots i{width:7px;height:7px;border-radius:50%;background:rgba(20,20,18,.2);transition:all .3s ease}
+  html.hello .side .hl-dots i.on{background:#141412;width:20px;border-radius:4px}
+  html.hello .side .hl-nav{display:flex;gap:6px;align-items:center}
+  html.hello .side .hl-nav button{-webkit-appearance:none;appearance:none;border:0;cursor:pointer;font:600 16px/1 Arial,Helvetica,sans-serif;border-radius:999px;padding:14px 24px}
+  html.hello .side .hl-back{background:transparent;color:#5e5c55}
+  html.hello .side .hl-back:hover{color:#141412}
+  html.hello .side .hl-next{background:#000;color:#fff}
+  html.hello .side .hl-next:hover{background:#222}
+  /* close: a round frosted button on his video, the × drawn as two bars so it sits dead centre */
+  html.hello .side > .x{position:absolute;z-index:3;top:34px;right:34px;width:34px;height:34px;padding:0;border:0;border-radius:50%;font-size:0;cursor:pointer;
+    background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:background .2s ease}
+  html.hello .side > .x:hover{background:rgba(255,255,255,.3)}
+  html.hello .side > .x::before,html.hello .side > .x::after{content:'';position:absolute;left:50%;top:50%;width:13px;height:1.6px;border-radius:1px;background:#fff;transform:translate(-50%,-50%) rotate(45deg)}
+  html.hello .side > .x::after{transform:translate(-50%,-50%) rotate(-45deg)}
+  body.shot #begin{display:none!important}
+  /* #shot,chrome: only his controls, on nothing: the hello lays them over its own live face */
+  html:has(body.shot.chrome),body.shot.chrome{background:transparent!important}
+  body.shot.chrome #holo,body.shot.chrome .room{visibility:hidden!important}
 </style>
 </head>
 <body data-state="idle">
@@ -611,7 +712,7 @@
   <div class="ctrl" id="ctrl">
     <div class="vol" id="volVoice" hidden><span class="k">Voice</span><span class="dots" role="slider" aria-label="Voice volume" tabindex="0"></span></div>
     <div class="vol" id="volMusic"><span class="k">Music</span><span class="dots" role="slider" aria-label="Music volume" tabindex="0"></span></div>
-    <div class="acts"><button id="missionBtn" hidden>Mission</button><button id="tuneBtn">Settings</button><button id="termBtn" title="Watch what he's doing, live, in Terminal">Terminal</button><button id="lastDoneBtn" hidden>Last done</button><button id="helpBtn">Help</button></div>
+    <div class="acts"><button id="missionBtn" hidden>Mission</button><button id="tuneBtn">Settings</button><button id="termBtn" title="Watch what he's doing, live, in Terminal">Terminal</button><button id="reqBtn">Requests</button><button id="helpBtn">Help</button></div>
   </div>
   <div class="row">
     <button class="dim" id="muteBtn" aria-pressed="false" title="Mute your mic (M)">Mute mic</button>
@@ -696,7 +797,7 @@ const Side = (() => {
     .catch(() => ({ error: 'Lenny’s server didn’t answer.' }));
   const saved = () => { post({ crew: true }); close(); };
   const foot = (...left) => h('div', { class: 'foot' }, h('span', { class: 'l' }, left.slice(0, -1)), left[left.length - 1]);
-  const fail = msg => el.replaceChildren(h('h4', {}, 'Lenny'), h('p', { class: 'err' }, msg), foot(btn('Close', close), null));
+  const fail = msg => el.replaceChildren(h('h4', {}, 'Lenny'), h('p', { class: 'err' }, msg), foot(btn('Close', close)));
   const projSelect = (c, value) => {
     const s = h('select', { 'aria-label': 'Works on' }, h('option', { value: 'general' }, 'None / General'),
       (c.projects || []).map(p => h('option', { value: p.path }, p.name)));
@@ -708,6 +809,7 @@ const Side = (() => {
 
   // New: pick who (Lenny or Leela), then what they work on
   async function newOne() {
+    document.documentElement.classList.add('light');   // the same white card as Settings and Done (Cody 12-13)
     const c = await api(); if (c.error) return fail(c.error);
     const full = c.crew.length >= c.max;
     let pick = null;
@@ -730,12 +832,13 @@ const Side = (() => {
       row.append(b);
     }
     el.replaceChildren(h('h4', {}, 'New'), h('div', { class: 'stack' }, h('div', {}, h('div', { class: 'fl' }, 'Who'), row), step2),
-      err, foot(go, btn('Cancel', close, 'dim'), null));
+      err, foot(btn('Cancel', close, 'dim'), go));
   }
 
   // Edit one of them (the one you're talking to, unless a face's Change picked another): its project (a new one = a
   // fresh conversation there), name, voice and face, or close it
   async function edit(key) {
+    document.documentElement.classList.add('light');   // the same white card as Settings and Done (Cody 12-13)
     const c = await api(); if (c.error) return fail(c.error);
     let m = c.crew.find(x => x.key === (key || c.active)) || c.crew.find(x => x.key === c.active) || c.crew[0];
     let folder = m.folder || m.key;
@@ -797,7 +900,7 @@ const Side = (() => {
       h('div', {}, h('div', { class: 'fl' }, 'Works on'), proj, note),
       h('div', {}, h('div', { class: 'fl' }, 'Voice'), voice),
       h('div', {}, h('div', { class: 'fl' }, 'Face'), faces)),
-      err, foot(btn('Done', close), shut));
+      err, foot(shut, btn('Done', close)));
   }
 
   // Tune: pace, hearing, mic boost, music. Each choice applies at once (the main window keeps the prefs)
@@ -856,10 +959,11 @@ const Side = (() => {
   // Mission: his brief. Edit opens his character in full (prompt.md); saving it applies from the next thing you say
   // (the server restarts his brain with the new text before his next turn)
   async function mission() {
+    document.documentElement.classList.add('light');
     const c = await api(); const m = c.crew?.find(x => x.key === c.active);
     const view = () => el.replaceChildren(h('h4', {}, 'Mission', h('span', {}, m ? m.name : 'Lenny')),
       h('div', { class: 'paras' }, MISSION.map(t => h('p', { class: 'para' }, t))),
-      foot(btn('Close', close), btn('Edit', editIt, 'dim'), null));
+      foot(btn('Edit', editIt, 'dim'), btn('Close', close)));
     async function editIt() {
       const cfg = await fetch('/api/config').then(r => r.json()).catch(e => ({ error: e.message }));
       const ta = h('textarea', { 'aria-label': 'His character', spellcheck: 'false' });
@@ -874,7 +978,7 @@ const Side = (() => {
         err.textContent = r.error ? 'Not saved: ' + r.error : 'Saved. He thinks this way from the next thing you say.';
       });
       go.disabled = !!cfg.error;
-      el.replaceChildren(h('h4', {}, 'Mission', h('span', {}, 'his character, in full')), ta, err, foot(go, btn('Cancel', view, 'dim'), null));
+      el.replaceChildren(h('h4', {}, 'Mission', h('span', {}, 'his character, in full')), ta, err, foot(btn('Cancel', view, 'dim'), go));
       ta.focus();
     }
     view();
@@ -947,6 +1051,30 @@ const Side = (() => {
     clearInterval(workT); poll(); workT = setInterval(() => { if (el.hidden && !PANEL) return clearInterval(workT); poll(); }, 2000);
   }
 
+  // Requests: what you asked him, in one list. Working on now (Stop), up next (× drops it), done (× clears it)
+  function requests(arg) {
+    let a = {}; try { a = JSON.parse(arg || '{}'); } catch (e) {}
+    document.documentElement.classList.add('light');
+    let queue = a.queue || [], done = a.done || [];
+    const body = h('div', { class: 'rc-body wk rq' });
+    const item = (t, sub, onX, label) => {
+      const s = sub ? h('p', { class: 'rq-s', title: 'Click to read it all' }, sub) : null;
+      if (s) s.onclick = () => s.classList.toggle('open');
+      return h('div', { class: 'rq-i' }, h('div', {}, h('p', { class: 'rq-t' }, t), s), onX ? btn('×', onX, 'qx') : null);
+    };
+    const draw = () => {
+      const sec = (label, ...b) => h('section', { class: 'wk-sec' }, h('h5', {}, label), ...b), kids = [];
+      if (a.now) kids.push(sec('Working on', item(a.now, '', () => { post({ stop: true }); a.now = ''; draw(); })));   // × here stops it
+      if (queue.length) kids.push(sec('Up next', queue.map(q => item(q, '', () => { post({ unqueue: q }); queue = queue.filter(x => x !== q); draw(); }))));
+      if (done.length) kids.push(sec('Done', done.map(d => item(d.task || 'Something you asked', [d.at ? d.at.slice(11, 16) : '', d.said].filter(Boolean).join(' · '),
+        () => { post({ undone: d.id }); done = done.filter(x => x !== d); draw(); }))));
+      if (!kids.length) kids.push(h('p', { class: 'none' }, 'Nothing yet. What you ask him shows up here.'));
+      body.replaceChildren(...kids);
+    };
+    el.replaceChildren(h('h4', {}, 'Requests'), body, foot(a.now ? btn('Stop', () => { post({ stop: true }); close(); }, 'dim') : null, btn('Done', close)));
+    draw();
+  }
+
   function help() {
     document.documentElement.classList.add('light');   // same white card as Done
     const sec = (t, ...ps) => [h('p', { class: 'para hk' }, t), ...ps.map(x => h('p', { class: 'para' }, x))];
@@ -957,7 +1085,7 @@ const Side = (() => {
         'Click Menu at the top right, his name, or his picture for the menu. In the menu, the pencil by his name (top left) changes his face, name or voice. Hover a face at the bottom left and click Change: pick a voice, a face (Lenny or Leela), a name, or the project it works on.',
         'His voice is Jamie (Premium), Leela’s is Serena (Premium). If he sounds robotic, download them free: System Settings › Accessibility › Read & Speak › System Voice › ⓘ › Manage Voices. They show up in his list on their own.'),
       sec('Talking',
-        'Just talk. He hears everything and decides from what you say whether it’s meant for him, so talking to someone else won’t set him off. To have him answer only when you say his name, set Settings › Answers to Only when called.',
+        'Say his name and talk. By default he answers only when you say his name, and only those lines go to Claude; after he answers you can keep going without it for a few seconds. To have him answer anyone talking, set Settings › Answers to Anyone talking: then everything he hears goes to Claude, which decides whether it was meant for him.',
         'Or type: start typing anywhere. Enter sends, Esc closes.',
         'Drop a picture or a file on him. It sits on the right edge and goes with what you say next (“what’s wrong with this?”). Under it: “Waiting for you”, then “With Lenny” once he has it. Several files stack; click to flip through. × (or Esc) clears it. Say nothing and he takes a look and asks.',
         'Say “hang on” or “not talking to you” and he stays quiet until you say his name. When he lets something pass because it wasn’t for him, it goes grey and the screen says so.'),
@@ -972,7 +1100,7 @@ const Side = (() => {
         'He stays on top of other windows. Turn that off in Settings, or with ⌘T.',
         'Settings: how fast he talks, how keen his hearing is, mic boost, keep on top.',
         'His controls show when your mouse is over him. ⌘W or ⌘Q closes him.',
-        'After real work, Done shows at the top left: click it to see what he did and changed. Menu › Last done brings it back.',
+        'After real work, Done shows at the top left: click it to see what he did and changed. Menu › Requests lists what you asked: what he’s on, what’s next, what’s done. × takes one out.',
         'His character: ask him to change how he talks.',
         'After ten quiet minutes he dozes and the room dims. Talk to wake him.'),
       sec('What he keeps',
@@ -980,13 +1108,150 @@ const Side = (() => {
         'What you say goes to Anthropic through your Claude Code login, and to ElevenLabs if you use a paid voice.'),
       sec('Who made him',
         'Cody Borden. linkedin.com/in/codyborden')),
-      foot(btn('Done', close), null));
+      foot(btn('Done', close)));
+  }
+
+  // the first hello: a few steps in a centred window; he says each one out loud as it shows (Cody 12-13)
+  function hello(arg) {
+    let a = {}; try { a = JSON.parse(arg || '{}'); } catch (e) {}
+    document.documentElement.classList.add('light');
+    const nm = a.nm || 'Lenny', named = a.nameOnly !== false;
+    // every step: [title, what it says, a still of his window]. He says the text word for word: nothing on
+    // screen goes unsaid, and nothing is glossed over (Cody 12-13: tell people how it really works)
+    const steps = [
+      [`Hi, I’m ${nm}`, `I’m Claude Code with a face and a voice. Ask me to do real work on your Mac, out loud: the same things you’d type to Claude Code in Terminal.`],
+      named ? [`Start with my name`, `Start with my name when you talk to me, like: “${nm}, what’s on my calendar?” Rather not say my name every time? In Settings, under Answers, pick Anyone talking. Then I answer without it, but everything I hear goes to Claude.`]
+        : [`Just talk`, `I work out from what you say whether it’s meant for me. That means everything I hear goes to Claude. To change that, in Settings, under Answers, pick Only when called. Then only what starts with my name goes to Claude.`],
+      [`Stop, and Requests`, `Say “stop”, or press Escape, to cut me off or stop what I’m working on. Ask for more while I’m busy and I’ll do it next, in order. Requests, in the menu, lists everything you’ve asked. Click the × on any one to cancel it.`],
+      [`The menu`, `Click my name or my face to open the menu. The pencil by my name changes my face, voice or name. Bottom right: Settings, Terminal to watch me work, Requests, and Help.`, 'menu'],
+      [`Mute your mic`, `Press M, or Mute mic, and I can’t hear you. I go grey so you can tell. Press M again to unmute. I stay on top of your other windows; press Command T to make me a normal window.`, 'muted'],
+      [`Heads up`, `I can do anything Claude Code can do on this Mac: open apps, run commands, change files. I ask before I delete files. Talking to me uses your Claude plan, like typing to Claude Code does.`],
+      [`What I hear`, `I keep a written log on this Mac of everything I hear, even talk that isn’t meant for me. ` + (named
+        ? `Right now only what you say to me goes to Claude. If you set me to answer anyone, everything I hear goes to Claude.`
+        : `Right now everything I hear goes to Claude. Set me to answer only to my name and only those lines go.`)],
+      // the whole hello is a recording of Fred (ElevenLabs), so everyone hears him at his best; after it he talks in
+      // whatever voice this Mac has, which can be a shock: say so (Cody 12-13)
+      [`Ask me anything`, (a.voice === 'el' ? `` : `You just heard my recorded voice. From now on I use a voice installed on your Mac, and depending on which ones you have, it can sound robotic. ` +
+        (a.voice === 'key' ? `You have an ElevenLabs key, so ask me to switch to a voice like this one. ` : `For a voice like this one, add an ElevenLabs key. Ask me how. `)) +
+        `Any questions about me, just ask. I know how I work.`],
+    ];
+    // recorded lines (assets/hello/fred-*.mp3) for the out-of-the-box hello: his name is Lenny and he answers to it.
+    // Anything else (renamed, Anyone talking) is said live in his own voice.
+    const recorded = nm === 'Lenny' && named;
+    const REC = 4;   // bump when a recording changes: WebKit keeps a stale copy of a replaced file and then stalls on it
+    const clipFor = k => !recorded ? '' : (k < steps.length - 1 ? `assets/hello/fred-${k}.mp3` : `assets/hello/fred-${steps.length - 1}-${a.voice || 'none'}.mp3`) + '?r=' + REC;
+    if (a.dump) { document.title = JSON.stringify(steps.map(x => x[1])); }   // for making the recordings
+    const spoken = t => t.replace(/[’‘]/g, "'").replace(/[“”]/g, '').replace(/×/g, 'x').replace(/›/g, ',');
+    let i = Math.min(+a.at || 0, steps.length - 1), vt = 0;   // at: start on a step (for checking it)
+    document.documentElement.classList.remove('light'); document.documentElement.classList.add('hello');
+    // his face fills the window: idle and talking clips stacked, crossfading as he starts and stops a line
+    const clip = (src, cls) => { const v = h('video', { class: 'hl-v ' + cls, src, playsinline: true, autoplay: true, loop: true }); v.muted = true; return v; };
+    const idle = clip(a.idle || 'assets/man-idle.mp4', 'idle'), talk = clip(a.talk || 'assets/man.mp4', 'talk');
+    const pic = h('img', { class: 'hl-pic', alt: '' });
+    const stage = h('div', { class: 'hl-stage' }, idle, talk, h('div', { class: 'hl-shade' }), pic);
+    let on = false, seekTo = 0;
+    // the hello plays its own voice, here, next to its face: sound and mouth come from one window, so they line
+    // up exactly (his main window is hidden meanwhile, and a hidden window's audio stalled; Cody 12-13)
+    const voice = new Audio(); voice.preload = 'auto';
+    // what the hello's media actually does, into page.log (it froze on Cody's Mac 12-13: find out why)
+    const hlog = (who, el) => ['loadstart', 'loadedmetadata', 'canplay', 'playing', 'waiting', 'stalled', 'pause', 'ended', 'error', 'suspend', 'abort']
+      .forEach(ev => el.addEventListener(ev, () => plog(`hello ${who}: ${ev}${ev === 'error' ? ' ' + (el.error?.code || '') : ''} t=${el.currentTime.toFixed(2)} rs=${el.readyState} ns=${el.networkState}`)));
+    hlog('voice', voice); hlog('idle', idle); hlog('talk', talk);
+    setTimeout(() => plog(`hello after 5s: idle t=${idle.currentTime.toFixed(2)} paused=${idle.paused} rs=${idle.readyState}; voice t=${voice.currentTime.toFixed(2)} paused=${voice.paused} rs=${voice.readyState} src=${voice.src.split('/').pop()}`), 5000);
+    voice.addEventListener('playing', () => { talking(true, seekTo); seekTo = null; });
+    for (const ev of ['waiting', 'pause', 'ended', 'error', 'emptied']) voice.addEventListener(ev, () => talking(false));
+    const liveURL = text => '/api/say?' + new URLSearchParams(Object.assign({ who: 'fred', pitch: -1.5, speed: .85, stability: .6, similarity: .75 }, a.q || {}, { text, prev: '' }));
+    let fb = 0;
+    const sayIt = (say, clip) => {
+      clearTimeout(fb); voice.pause();
+      voice.src = clip || liveURL(say); voice.play().catch(() => {});
+      // a recording that won't start within 4s: say it live instead
+      if (clip) fb = setTimeout(() => { if (voice.paused || voice.currentTime === 0) { voice.src = liveURL(say); voice.play().catch(() => {}); } }, 4000);
+    };
+    window.__fromMain = m => { if (m.stop) { clearTimeout(fb); voice.pause(); } };   // "stop", said to his main window
+    const talking = (yes, at = 0) => {
+      if (yes) { const go = () => { if (talk.duration && at != null) talk.currentTime = at % talk.duration; talk.play().catch(() => {}); };
+        talk.readyState >= 1 ? go() : talk.addEventListener('loadedmetadata', go, { once: true }); }
+      on = yes; stage.classList.toggle('on', yes);
+    };
+    // the same hologram as his own window: his face tears and splits colour on every syllable, and glitches
+    // when it switches between breathing and talking. No meter here (his voice plays in his own window), so the
+    // syllables are faked while he talks. Without WebGL the two clips just crossfade.
+    (() => {
+      const cv = h('canvas', { class: 'hl-c' }), gl = cv.getContext('webgl', { premultipliedAlpha: false });
+      if (!gl) return;
+      const fs = `precision mediump float;
+        varying vec2 uv; uniform sampler2D idle, talk; uniform float mixT, level, time, aspect;
+        float h(float n){ return fract(sin(n) * 43758.5453); }
+        vec4 pick(vec2 q){ return mix(texture2D(idle, q), texture2D(talk, q), mixT); }
+        void main(){
+          vec2 q = uv; float va = 16. / 9.;
+          if (aspect > va) { float s = va / aspect; q.y = q.y * s + (1. - s) * .30; }
+          else { float s = aspect / va; q.x = q.x * s + (1. - s) * .5; }
+          float band = floor(q.y * 46.) + floor(time * 14.);
+          float tear = clamp(step(.86 - level * .55, h(band)) * (h(band + 7.) - .5) * level * .06, -.024, .024);
+          float body = 1. - .92 * smoothstep(.55, .66, q.y); tear *= body; q.x += tear;
+          float sp = min(.0012 + level * .009 * body, .0082);
+          vec3 c = vec3(pick(q + vec2(sp, 0.)).r, pick(q).g, pick(q - vec2(sp, 0.)).b);
+          gl_FragColor = vec4(c, 1.);
+        }`;
+      const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; };
+      const pr = gl.createProgram();
+      gl.attachShader(pr, sh(gl.VERTEX_SHADER, `attribute vec2 p; varying vec2 uv; void main(){ uv = p * .5 + .5; uv.y = 1. - uv.y; gl_Position = vec4(p, 0., 1.); }`));
+      gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return;
+      gl.useProgram(pr);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      const tex = u => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        return t; };
+      const tI = tex(0), tT = tex(1);
+      gl.uniform1i(gl.getUniformLocation(pr, 'idle'), 0); gl.uniform1i(gl.getUniformLocation(pr, 'talk'), 1);
+      const U = n => gl.getUniformLocation(pr, n), uMix = U('mixT'), uLevel = U('level'), uTime = U('time'), uAsp = U('aspect');
+      const up = (u, t, v) => { if (v.readyState < 2) return false; gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); return true; };
+      let mixT = 0, level = 0;
+      const frame = now => {
+        if (!cv.isConnected) { voice.pause(); return; }
+        if (idle.paused && now - (frame.kick || 0) > 1000) { frame.kick = now; idle.play().catch(() => {}); if (on) talk.play().catch(() => {}); }
+        const w = cv.clientWidth * 2 | 0, hh = cv.clientHeight * 2 | 0;
+        if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; gl.viewport(0, 0, w, hh); }
+        mixT += ((on ? 1 : 0) - mixT) * .2;
+        let raw = on ? .2 + .55 * Math.abs(Math.sin(now / 95) * Math.sin(now / 41)) : 0;   // fake syllables
+        if (stage.classList.contains('grey')) raw = -1;   // muted: no glitch at all
+        if (idle.currentTime < .3 && !idle.paused) raw = Math.max(raw, (.3 - idle.currentTime) / .3 * .75);   // the idle loop's wrap
+        if (mixT > .06 && mixT < .94) raw = Math.max(raw, .7);                                                // breathing <-> talking
+        level = raw < 0 ? 0 : level + (raw - level) * (raw > level ? .5 : .15);
+        const okI = up(0, tI, idle), okT = mixT > .01 && up(1, tT, talk);
+        if (okI || okT) {
+          stage.classList.add('holo');
+          gl.uniform1f(uMix, okT ? mixT : 0); gl.uniform1f(uLevel, level); gl.uniform1f(uTime, now / 1000); gl.uniform1f(uAsp, w / hh);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+        requestAnimationFrame(frame);
+      };
+      stage.append(cv); requestAnimationFrame(frame);
+    })();
+    const words = h('div', { class: 'hl-words' }), dots = h('div', { class: 'hl-dots' }), nav = h('div', { class: 'hl-nav' });
+    el.replaceChildren(stage, h('div', { class: 'hl-card' }, words, h('div', { class: 'hl-row' }, dots, nav)));
+    const draw = () => {
+      const [t, b, shot] = steps[i], say = spoken((i ? '' : t + '. ') + b), last = i === steps.length - 1;   // the first step's title is his hello: say it too
+      // his real controls (menu / muted), drawn from his own page, laid over his live face; muted: grey and calm
+      if (shot) pic.src = `assets/hello/ui-${shot}.png?r=${REC}`; stage.classList.toggle('pic', !!shot); stage.classList.toggle('grey', shot === 'muted');
+      talking(false); seekTo = i * 2.3;   // his mouth starts when his voice does (window.__fromMain below)
+      words.replaceChildren(h('div', { class: 'hl-in' }, h('h4', {}, t), h('p', {}, b)));
+      dots.replaceChildren(...steps.map((_, k) => h('i', { class: k === i ? 'on' : '' })));
+      nav.replaceChildren(i ? btn('Back', () => { i--; draw(); }, 'hl-back') : '', btn(last ? 'Start talking' : 'Next', () => { if (last) close(); else { i++; draw(); } }, 'hl-next'));
+      sayIt(say, clipFor(i));
+    };
+    draw();
   }
 
   const open = name => {
     el.hidden = false;
     const [nm, arg] = (name || '').split(/:(.*)/s);   // "edit:<key>" edits that one (plain "edit" = the one you're talking to)
-    clearInterval(workT); ({ new: newOne, edit, tune, mission, help, recap, work }[nm] || close)(arg);
+    clearInterval(workT); ({ new: newOne, edit, tune, mission, help, recap, work, requests, hello }[nm] || close)(arg);
   };
   // easy to close: a × in the corner (added after each render), Esc, or a click anywhere outside it
   new MutationObserver(() => {
@@ -1020,7 +1285,7 @@ if (PANEL) {
 } else {
 /* ---------------- prefs: saved in this browser, survive reloads ---------------- */
 const VOICE_DEFAULT = { speed: .85, stability: .6, similarity: .75 };   // pace, and ElevenLabs voice settings
-const prefs = Object.assign({ boost: 1.6, voice: 1, vol: 4 / 7, quiet: 120, sens: .5, who: 'fred', tts: {}, nameOnly: false },
+const prefs = Object.assign({ boost: 1.6, voice: 1, vol: 4 / 7, quiet: 120, sens: .5, who: 'fred', tts: {}, nameOnly: true },   // default: he answers only to his name (Cody 12-13)
   JSON.parse(localStorage.getItem('lenny2') || '{}'));
 const save = () => localStorage.setItem('lenny2', JSON.stringify(prefs));
 const vs = () => Object.assign({}, VOICE_DEFAULT, prefs.tts[prefs.who]);
@@ -1146,6 +1411,7 @@ new MutationObserver(() => document.body.classList.toggle('cap', $('sub').classL
     if (it < .3 && !idleV.paused) burst = Math.max(burst, (.3 - it) / .3 * .75);
     if (mixT > .06 && mixT < .94) burst = Math.max(burst, .7);
     raw = Math.max(raw, burst);
+    if (document.body.classList.contains('calm')) raw = 0;   // #shot,calm: a still with no glitch (the muted picture in the first hello)
     level += (raw - level) * (raw > level ? .5 : .15);   // jump up on a syllable, ease down after
     // upload a video frame only when it changed (the clips are 24fps, the screen 60+), and the talking clip only
     // while it shows: uploading two 1600x900 frames every refresh made Lenny lag other apps' scrolling
@@ -1179,6 +1445,9 @@ const setState = s => {
    jumping volume, which is what makes the music fade in and under him, and him fade out instead of clicking. */
 let ac, musicGain, lennyGain, meter;
 const player = new Audio(), mouth = new Audio();
+// the first hello window plays its own voice; while it's open his main window says nothing and only listens for "stop"
+const toPanel = m => APP ? APP.postMessage({ toPanel: m }) : window.__fromMain?.(m);
+let helloOn = false;
 mouth.crossOrigin = 'anonymous';
 function graph() {
   if (ac) return;
@@ -1500,7 +1769,7 @@ const preSay = (text, prev) => { const t = clean(text); if (t) fetch('/api/say?'
 let tm = {};
 const tmLog = () => { const d = (a, b) => tm[a] && tm[b] ? tm[b] - tm[a] : '?';
   plog(`timing: pause 700 + text ${d('end', 'text')} + to brain ${d('text', 'ask')} + thinking ${d('ask', 'first')} + voice ${d('first', 'sound')} = ${tm.sound - tm.end + 700}ms after you stopped`); tm = {}; };   // his last real answer (not "One moment."), for "say that again"
-function speak(text) {
+function speak(text, src) {   // src: a recorded line to play instead (the first hello)
   text = clean(text);
   if (!text) return Promise.resolve();
   if (text.length > 25) lastReply = text;
@@ -1510,7 +1779,7 @@ function speak(text) {
   lastSaid = text;
   saidRecent.push({ t: Date.now(), w: words(text) }); saidRecent = saidRecent.filter(x => Date.now() - x.t < 30000);
   graph();
-  mouthPlay('/api/say?' + q, my);
+  mouthPlay(src || '/api/say?' + q, my);
   speaking = true; dipped = false; setState('thinking');
   return new Promise(fin => {
     let over = false;
@@ -1990,7 +2259,7 @@ function closePanel() {
   if (APP && window.__panels) APP.postMessage({ panel: null }); else Side.close();
 }
 window.__fromPanel = msg => {
-  if (msg.closed) sideOpen = null;
+  if (msg.closed) { sideOpen = null; helloOn = false; }
   if (msg.crew) crewCall();
   if (msg.speed) { prefs.tts[prefs.who] = Object.assign(vs(), { speed: +msg.speed }); save(); warmLines(); }
   if (msg.hear) {   // Settings › Hear him (logged step by step: Cody 12-12 said it does nothing)
@@ -2010,7 +2279,8 @@ window.__fromPanel = msg => {
   if (msg.music === 'play' && !paused) { graph(); ac.resume(); if (player.paused) play(ti); }
   if (msg.music === 'stop') stopMusic();
   if (msg.stop) stopWork();
-  if (msg.unqueue) { const k = pending.indexOf(msg.unqueue); if (k >= 0) { pending.splice(k, 1); plog('removed from the queue: ' + gist(msg.unqueue, 80)); drawReel(); } }
+  if (msg.undone) { doneList = doneList.filter(r => r.id !== msg.undone); saveDone(); }
+  if (msg.unqueue) { const k = pending.findIndex(p => p === msg.unqueue || gist(p, 200) === msg.unqueue); if (k >= 0) { pending.splice(k, 1); plog('removed from the queue: ' + gist(msg.unqueue, 80)); drawReel(); } }
 };
 // the Claude mark, bottom right while he works: the number = projects being worked on right now (General counts as one);
 // hover it for what they are, click it for the work log
@@ -2044,7 +2314,8 @@ function drawBadge(js) {
 /* ---------------- the recap: what he did, in writing, so you never have to trust a voice ---------------- */
 const rcBox = $('recap'), rcDot = { hidden: true };   // the yellow 'done while away' dot is gone (Cody 12-12)
 const escH = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-let lastRecap = null, rcHideT = 0;
+let lastRecap = null, rcHideT = 0, doneList = (() => { try { return JSON.parse(localStorage.getItem('lennyDone') || '[]'); } catch (e) { return []; } })();
+const saveDone = () => { try { localStorage.setItem('lennyDone', JSON.stringify(doneList.slice(0, 30).map(r => ({ id: r.id, task: r.task, said: r.said, at: r.at })))); } catch (e) {} };   // doneList: this session's finished requests, newest first (Menu › Requests)
 // the Done chip stays 15s on screen (counted from when he's in view), then Menu › Last done brings it back
 function rcHideLater() { clearTimeout(rcHideT); rcHideT = setTimeout(() => { if (!rcBox.classList.contains('open')) { rcBox.hidden = true; paintTasks(); } }, 15000); }
 function openRecap(r) {
@@ -2052,10 +2323,14 @@ function openRecap(r) {
   openPanel('recap:' + JSON.stringify({ ...r, said: clean(r.said) }));   // the card opens mid-screen; the corner goes back to the task line
   rcBox.hidden = true; rcDot.hidden = true; paintTasks();
 }
-$('lastDoneBtn').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); if (lastRecap) openRecap(lastRecap); };
+$('reqBtn').onclick = e => {
+  e.stopPropagation(); document.body.classList.remove('menu');
+  openPanel('requests:' + JSON.stringify({ now: brainWorking && curReq ? gist(curReq, 300) : '', queue: pending.map(q => gist(q, 200)),
+    done: doneList.slice(0, 15).map(r => ({ id: r.id, task: gist(r.task || '', 200), said: gist(clean(r.said), 400), at: r.at })) }));
+};
 function showRecap(r) {
   if (!r || !r.said) return;
-  lastRecap = r; $('lastDoneBtn').hidden = false;
+  lastRecap = r; doneList.unshift({ ...r, id: Math.random().toString(36).slice(2) }); doneList.length = Math.min(doneList.length, 30); saveDone();
   const n = r.files.length ? `${r.files.length} file${r.files.length > 1 ? 's' : ''} changed` : `${r.steps.length} step${r.steps.length > 1 ? 's' : ''}`;
   rcBox.innerHTML = `<button class="rc-chip" aria-label="Show what he did">Done · ${n}</button>
     <div class="rc-full"><div class="rc-hd"><span>Done</span><span class="rc-st">${escH(r.at.slice(11))}</span><button class="rc-x" aria-label="Close">×</button></div>
@@ -2220,6 +2495,7 @@ async function ask(text, { report = false } = {}) {
     return false;
   }
   if (!report && stoppedOn) { text = stoppedOn + text; stoppedOn = ''; }   // the brain hears where it was cut off
+  if (!report && introAt && Date.now() - introAt < 120000) { text = `[You just walked them through your first hello window, a step at a time: start with your name, say stop, Requests, what you can do, their Claude plan, the log on this Mac, what goes to Claude, M mutes their mic, Command T, Menu, a better voice. If they ask about any of it, answer briefly from HOW-I-WORK.md.] ` + text; introAt = 0; }
   if (!report && repeatAt && Date.now() - repeatAt < 60000) { text = `[They just asked you to repeat your last answer ("repeat that"), and it was replayed to them. If this is about that answer, e.g. "just the part about X", say that part again in a sentence or two.] ` + text; }
   repeatAt = 0;
   if (!report && cutAt) { text = `[They talked over you while you were saying "${cutAt}". They didn't hear anything after that line. A question like "what's that" is about that line.] ` + text; cutAt = ''; }   // like Claude Code's "interrupted": he knows what they actually heard
@@ -2324,7 +2600,7 @@ const live = (() => {
       if (!on || !r.partial) return;
       you(r.partial);
       // talking over him: two real words that aren't his own voice coming back stop him now, not at the end of your sentence
-      if (speaking && words(r.partial).length >= 2 && !isEcho(r.partial) && (!prefs.nameOnly || WAKE.test(r.partial))) { jot('lenny', `[cut off: heard "${r.partial}"]`); hush(); }   // logged: a cut-off you didn't mean can be traced
+      if (speaking && !introSpeaking && words(r.partial).length >= 2 && !isEcho(r.partial) && (!prefs.nameOnly || WAKE.test(r.partial))) { jot('lenny', `[cut off: heard "${r.partial}"]`); hush(); }   // logged: a cut-off you didn't mean can be traced
     });
   };
   return {
@@ -2365,6 +2641,7 @@ async function heard(blob) {
   return heardText(text);
 }
 async function heardText(text) {
+  if (helloOn) { if (STOP_SAID.test(text.trim())) toPanel({ stop: true }); return; }   // the hello is talking (its own voice, which the mic hears too)
   if (tm.end && !tm.text) tm.text = Date.now();
   if (paused || muted) return;   // muted: nothing you say reaches him, even a sentence that was mid-flight
   if (dropped.length) roomMode = false;   // you just handed him something: what you say next is for him
@@ -2376,7 +2653,7 @@ async function heardText(text) {
   // "not talking to you": he stops answering until you say his name (room mode). Free; nothing goes to Claude.
   // "stop" never goes to his brain (that's what made him say "Loading."): mid-job it stops the job, otherwise he just goes quiet
   if (STOP_SAID.test(text.trim())) { you(text); if (document.body.classList.contains('busy')) stopWork(); else { hush(); quietScreen(); } return; }
-  if (ASIDE.test(text)) { you(text); roomMode = true; jot('lenny', 'Okay.'); speak('Okay.'); setTimeout(() => sub(`Quiet till you say “${$('entryName').textContent || 'Lenny'}”.`, { hint: true, hold: 6000 }), 1200); return; }   // never quiet without saying so on screen   // just "Okay.", then quiet until his name
+  if (ASIDE.test(text)) { you(text); roomMode = true; if (!introSpeaking) { jot('lenny', 'Okay.'); speak('Okay.'); } setTimeout(() => sub(`Quiet till you say “${$('entryName').textContent || 'Lenny'}”.`, { hint: true, hold: 6000 }), 1200); return; }   // never quiet without saying so on screen   // just "Okay.", then quiet until his name
   // mid-conversation: for 15s after he finishes a line, your reply is for him, no name needed
   const answering = inConvo();
   if (prefs.nameOnly && !WAKE.test(text) && !held && !answering) {   // not for him: grey, plus (at most every 30s) how to reach him
@@ -2400,8 +2677,8 @@ async function heardText(text) {
   // (plus the rest of that same sentence, if it arrives in pieces)
   if (!held && ACK.test(text)) { you(text); dip(false); return; }   // "OK", "yeah", "thanks": nothing to answer
   // "say that again": the same audio again, no new answer (free, and with ElevenLabs no new credits: his last line is cached)
-  if (!held && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); repeatAt = Date.now(); return; }
-  wake(); you(text); hush();
+  if (!held && !introSpeaking && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); repeatAt = Date.now(); return; }
+  wake(); you(text); introSpeaking ? dip(false) : hush();   // the first hello plays on: what you said waits for its end
   // don't cut him off: a half sentence ("make an outline for", "um", "...") waits for the rest.
   // Anything he says next is joined on; it goes once he's been quiet HOLD_MS (or he finishes the thought).
   held = held ? held + ' ' + text : text;
@@ -2409,7 +2686,7 @@ async function heardText(text) {
   // even a finished sentence waits a beat (people pause mid-thought); a half one waits longer
   // smart turn-taking: a clear question goes almost at once; a half thought still waits for the rest
   const wait = unfinished(held) ? HOLD_MS : asking(held) ? ASK_MS : SETTLE_MS;
-  const tick = () => { heldT = setTimeout(() => (hearing || transcribing) ? tick() : sendHeld(), wait); };
+  const tick = () => { heldT = setTimeout(() => (hearing || transcribing || introSpeaking) ? tick() : sendHeld(), wait); };
   tick();
 }
 let held = '', heldT = 0;
@@ -2570,13 +2847,26 @@ async function enter(auto = false) {
   voiceTip();
   intro(nm);
 }
-// the very first launch only: he says who he is, how to get his attention, what he's for, and where help is
-function intro(nm) {
+// the very first launch only: he onboards himself, out loud, a line at a time with captions (Cody 12-13):
+// who he is, how to get his attention, what he logs and what goes to Claude, a better voice, mute + Menu, a tour
+let introAt = 0, introSpeaking = false;   // introSpeaking: only stop (said or clicked) cuts the first hello off
+async function intro(nm) {
   if (localStorage.getItem('lennyIntro')) return;
-  localStorage.setItem('lennyIntro', '1');
-  const line = `Hi, I'm ${nm}. ${prefs.nameOnly ? 'Say my name when you’re talking to me.' : 'Just talk to me.'} ` +
-    `I'm Claude Code, so ask me to do real stuff on your Mac. And if you're ever stuck, just ask me how I work.`;
-  setTimeout(() => { if (!speaking && !brainBusy) { jot('lenny', line); speak(line); } }, 1200);
+  const v = await fetch('/api/voice').then(r => r.json()).catch(() => ({}));
+  const voice = v.kind === 'elevenlabs' ? 'el' : v.has_key ? 'key' : 'none';   // the last step of the hello warns about the Mac voice
+  // waits until he's free (a boot warm-up or a line can be under way), then says it once; marked done only once said
+  const t0 = Date.now();
+  const go = () => {
+    if (localStorage.getItem('lennyIntro')) return;
+    if ((speaking || brainBusy || hearing) && Date.now() - t0 < 60000) return setTimeout(go, 1000);
+    localStorage.setItem('lennyIntro', '1');
+    const F = FACES[faceNow] || FACES.lenny;
+    const v0 = vs(); helloOn = true;
+    openPanel('hello:' + JSON.stringify({ nm, nameOnly: prefs.nameOnly, voice, idle: F.idle, talk: F.talk,
+      q: { who: prefs.who, speed: v0.speed, stability: v0.stability, similarity: v0.similarity } }));   // each step says its own line (Side › hello)
+    introAt = Date.now(); plog('first hello');
+  };
+  setTimeout(go, 1500);
 }
 // a plain Mac voice sounds robotic: say once (first three launches) where the free better ones are
 async function voiceTip() {
@@ -2611,6 +2901,9 @@ window.__esc = () => {   // like Esc in Claude Code: if something's open, close 
 addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); window.__esc(); } });
 // for screenshots: #menu, #new (opens New), or classes like #muted,busy,named
 for (const k of location.hash.slice(1).split(',')) if (['menu', 'muted', 'paused', 'busy', 'named'].includes(k)) document.body.classList.add(k);
+if (/\bshot\b/.test(location.hash)) { document.body.classList.add('shot'); if (/\bcalm\b/.test(location.hash)) document.body.classList.add('calm'); if (/\bchrome\b/.test(location.hash)) document.body.classList.add('chrome');
+  if (/\bmuted\b/.test(location.hash)) addEventListener('DOMContentLoaded', () => { $('stateWord').textContent = 'Mic off'; $('muteBtn').textContent = 'Unmute'; });
+  if (/\bhover\b/.test(location.hash)) document.documentElement.classList.add('hover'); }   // #shot: a still for the hello's pictures (no Click to begin)
 if (location.hash === '#new') setTimeout(() => openPanel('new'), 800);
 
 /* ---------------- status ---------------- */

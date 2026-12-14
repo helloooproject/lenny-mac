@@ -52,10 +52,12 @@ It follows [CLAUDE.md](CLAUDE.md).
 
 1. Open Lenny (the installer does this the first time).
 2. Talk to him and he answers out loud. Pick how he listens in Settings › Answers:
-   - **Anyone talking** (on out of the box): just talk. He hears everything and decides from what's said
-     whether it's meant for him, so talking to someone else in the room doesn't set him off.
-   - **Only when called:** he answers only sentences with his name in them. Once he's answered you, keep
-     talking without it.
+   - **Only when called** (on out of the box): start with his name, like "Lenny, what's on my calendar?"
+     Only those lines go to Claude. Right after he answers, you can reply without his name.
+   - **Anyone talking:** just talk. Everything he hears goes to Claude as text, and Claude decides from
+     what's said whether it's meant for him.
+
+   The first time he opens, he walks you through all of this himself, out loud.
 3. Ask for real work, like "tidy up the README in my website project". He says "On it." While Claude Code works, its mark turns
    over his head with the step it's on (click it to see every step), and he tells you when it's done, with a written
    recap (Done, top left). Say "stop" to drop it.

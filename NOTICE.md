@@ -8,6 +8,8 @@ Lenny's code is MIT (see [LICENSE](LICENSE)). These parts come from elsewhere:
   Its licence is included in `assets/vendor/vad-web/LICENSE`.
 - **ONNX Runtime Web** 1.22.0 © Microsoft Corporation, MIT License.
   Files in `assets/vendor/onnxruntime-web/`, licence in `assets/vendor/onnxruntime-web/LICENSE`.
+- **Apfel Grotezk** (headline font in his first hello) © 2023 Collletttivo, SIL Open Font License 1.1.
+  Files in `assets/fonts/`, licence in `assets/fonts/ApfelGrotezk-OFL.txt`.
 - **Lenny's and Leela's faces and videos** were generated with AI tools. They aren't photos of real people.
 - **Speech recognition** uses Apple's on-device Speech framework. **Voices** use macOS `say`, or
   ElevenLabs if you add your own key. **The brain** is Anthropic's Claude Code, used under your own account
