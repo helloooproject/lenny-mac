@@ -1087,6 +1087,8 @@ const Side = (() => {
     el.replaceChildren(h('h4', {}, 'Want a quick tour?'),
       h('p', { class: 'para' }, 'About a minute: how to talk to him, what he keeps, mute and the menu. You can take it any time from Help.'),
       foot(btn('Not now', close, 'dim'), btn('Take the tour', () => post({ tour: true }))));
+    // a short question: the window fits it (the app's 640-tall card window left it mostly empty)
+    requestAnimationFrame(() => { const p = el.querySelector('.para'), f = el.querySelector('.foot'); if (APP && p && f) APP.postMessage({ fit: Math.ceil(p.getBoundingClientRect().bottom + 36 + f.offsetHeight) }); });
   }
   function help() {
     document.documentElement.classList.add('light');   // same white card as Done
