@@ -2492,6 +2492,9 @@ class H(SimpleHTTPRequestHandler):
                         if not a["ev"].is_set()
                     ]
                 return self.send_json({"waiting": sorted(waiting, key=lambda x: x["at"]), "copy": dict(_copy) or None})
+            if self.path == "/api/screenshot":  # "take a screenshot": the whole screen to the clipboard, no Claude
+                r = subprocess.run(["screencapture", "-c", "-x"], capture_output=True, text=True, timeout=10)
+                return self.send_json({"ok": r.returncode == 0, "error": (r.stderr or "").strip()[:200]})
             if self.path == "/api/pagelog":  # the window's own errors and mic/voice events -> page.log (for diagnosing)
                 b = json.loads(raw or b"{}")
                 with _append(ROOT / "page.log") as f:

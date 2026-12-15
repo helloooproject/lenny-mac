@@ -2657,8 +2657,8 @@ const WAKE_LEELA = /\b(leela|lela|leila|lila|leelah|layla|lena|leah|lia|lea|deli
 // any of the crew's names wakes them (each Lenny can be renamed, so their own name counts too)
 // mishearings that are real words, so they only count as the FIRST word of a line
 // ("Leader, why is it..." = Leela; "team leader" mid-sentence wakes no one)
-// "Wanna make a file…" was "Lenny, make a file…" (Cody 12-14): Lenny's common first-word mishearings too
-const WAKE_FIRST = /^\W*(leader|leaders|leda|lida|leeda|lita|lenna|lenore|wanna|lanny|lindy|lennon|lenny's|henny|denny|jenny|ninny|anny|ellie)\b,?/i;
+// "Wanna make a file…" was "Lenny, make a file…" (Cody 12-14): Lenny's common first-word mishearings too; "Let me take a screenshot" was "Lenny, take a screenshot"
+const WAKE_FIRST = /^\W*(leader|leaders|leda|lida|leeda|lita|lenna|lenore|wanna|lanny|lindy|lennon|lenny's|henny|denny|jenny|ninny|anny|ellie|let me)\b,?/i;
 const nearName = t => WAKE_FIRST.test(t || '');
 const WAKE = { test: t => WAKE_LENNY.test(t) || WAKE_LEELA.test(t) || nearName(t) ||
   (crew?.crew || []).some(m => m.name && new RegExp('\\b' + m.name.replace(/[^a-z]/gi, '') + '\\b', 'i').test(t)) };
@@ -2787,6 +2787,15 @@ async function heardText(text) {
   if (!held && ACK.test(text)) { you(text); dip(false); return; }   // "OK", "yeah", "thanks": nothing to answer
   // "say that again": the same audio again, no new answer (free, and with ElevenLabs no new credits: his last line is cached)
   if (!held && !introSpeaking && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); repeatAt = Date.now(); return; }
+  // "take a screenshot (to my clipboard)": instant, on this Mac, no Claude. The name in front is dropped first.
+  if (!held && (SHOT.test(text) || SHOT.test(text.replace(NAME_LEAD, '')))) {
+    you(text); jot('you', text); hush(); plog('screenshot (instant): ' + text);
+    fetch('/api/screenshot', { method: 'POST', body: '{}' }).then(r => r.json()).then(r => {
+      const t = r.ok ? 'Got it. It’s on your clipboard.' : 'I couldn’t take it. Lenny needs Screen Recording in System Settings.';
+      jot('lenny', t); speak(t); if (!r.ok) plog('screenshot failed: ' + r.error);
+    }).catch(() => {});
+    return;
+  }
   wake(); you(text); introSpeaking ? dip(false) : hush();   // the first hello plays on: what you said waits for its end
   // don't cut him off: a half sentence ("make an outline for", "um", "...") waits for the rest.
   // Anything he says next is joined on; it goes once he's been quiet HOLD_MS (or he finishes the thought).
@@ -2798,6 +2807,8 @@ async function heardText(text) {
   const tick = () => { heldT = setTimeout(() => (hearing || transcribing || introSpeaking) ? tick() : sendHeld(), wait); };
   tick();
 }
+const NAME_LEAD = /^\W*(?:(?:hey|ok(?:ay)?)[,.!]?\s+)?(?:let me|[a-z']+)[,.!]?\s+/i;   // "Lenny, " / "Let me " / "Hey Leela, "
+const SHOT = /^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:take|grab|get|snap)\s+(?:me\s+)?a\s+screen\s?shot(?:\s+(?:and\s+)?(?:paste|put|copy|save)\s+it)?(?:\s+(?:to|on|in|into)\s+(?:my|the)\s+clipboard)?(?:\s+please)?[.!?]*$/i;
 let held = '', heldT = 0;
 const HOLD_MS = 2200;
 const SETTLE_MS = 1300;   // back to 1300 (12-11): 1000 split 'draft a post… unless you think otherwise' into separate messages
