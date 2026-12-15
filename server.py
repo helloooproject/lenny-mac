@@ -358,6 +358,181 @@ def _osa(script):
     return subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=8)
 
 
+# lenny-hands (tools/LennyHands.swift, built into Lenny.app): clicking things by name, and Apple's on-device model
+def hands_bin():
+    for p in (os.environ.get("LENNY_HANDS", ""), str(ROOT / "Lenny.app/Contents/MacOS/lenny-hands")):
+        if p and os.access(p, os.X_OK):
+            return p
+    return ""
+
+
+_shortcuts = {"at": 0.0, "names": []}
+
+
+def shortcut_names():
+    """Your Shortcuts (the Shortcuts app), read again at most every 2 minutes."""
+    if time.time() - _shortcuts["at"] > 120:
+        try:
+            r = subprocess.run(["shortcuts", "list"], capture_output=True, text=True, timeout=8)
+            _shortcuts["names"] = [n.strip() for n in r.stdout.splitlines() if n.strip()]
+        except (subprocess.SubprocessError, OSError):
+            pass
+        _shortcuts["at"] = time.time()
+    return _shortcuts["names"]
+
+
+def find_shortcut(name):
+    k = _key(re.sub(r"\b(shortcut|the|my)\b", " ", name, flags=re.I))
+    return (
+        next((n for n in shortcut_names() if _key(re.sub(r"\bshortcut\b", " ", n, flags=re.I)) == k), None)
+        if k
+        else None
+    )
+
+
+# Apple's on-device model as a fallback for loosely worded commands ("turn it down a bit", "kill Slack").
+# It only picks; every pick must pass the checks in intent() before anything happens. Off where the Mac has no
+# Apple Intelligence: then only the exact phrases work.
+_intent = {"proc": None, "ready": None, "lock": threading.Lock()}
+INTENT_WORDS = {  # the action's own word must be in the line, or the pick is ignored
+    "open_app": r"\b(open|launch|start|pull up|fire up|bring up|load)\b",
+    "quit_app": r"\b(quit|close|kill|get rid of|shut down)\b",
+    "open_site": r"\b(go to|take me to|open|pull up|visit|bring up)\b",
+    "music_play": r"\b(play|resume|unpause|put on|start)\b",
+    "music_pause": r"\b(pause|stop|hold|kill)\b.*\b(music|song|track|it)\b|^pause\b",
+    "music_next": r"\b(next|skip|don'?t like|another)\b",
+    "music_previous": r"\b(previous|go back|last song|last track)\b",
+    "volume_up": r"\b(volume|louder|loud|crank|turn (it|this|that|the music) up|sound up|can'?t hear)\b",
+    "volume_down": r"\b(volume|quieter|too loud|softer|turn (it|this|that|the music) down|sound down)\b",
+    "volume_set": r"\bvolume\b",
+    "sound_mute": r"\bmute\b",
+    "sound_unmute": r"\bunmute\b|\bsound (back )?on\b",
+    "brighter": r"\bbright",
+    "dimmer": r"\b(dim|too bright|darker screen)\b",
+    "dark_mode": r"\b(dark|night)\b.*\b(mode|theme)\b",
+    "light_mode": r"\blight\b.*\b(mode|theme)\b",
+    "lock_screen": r"\block (it|it up|up|the screen|my screen|the mac|my mac|the computer|my computer)\b",
+    "sleep_mac": r"\bsleep\b.*\b(mac|computer|laptop)\b|\b(mac|computer|laptop)\b.*\bsleep\b",
+    "screenshot": r"\bscreen ?(shot|grab|cap)|\bgrab (my|the) screen\b",
+    "copy_tab_link": r"\b(link|url)\b",
+}
+
+
+def _intent_proc():
+    with _intent["lock"]:
+        p = _intent["proc"]
+        if p and p.poll() is None:
+            return p if _intent["ready"] else None
+        if _intent["ready"] is False or not (h := hands_bin()):
+            return None
+        p = subprocess.Popen([h, "intent"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        first = json.loads(p.stdout.readline() or "{}")  # loads the model (a few seconds, once)
+        _intent.update(proc=p, ready=bool(first.get("ready")))
+        if not _intent["ready"]:
+            print(f"Apple's on-device model is off ({first.get('error', 'unknown')}): exact phrases only")
+            p.kill()
+            return None
+        return p
+
+
+def intent(text):
+    """A spoken line -> one instant command {do, arg} or {} (then it goes to Claude as usual)."""
+    p = _intent_proc()
+    if not p:
+        return {}
+    with _intent["lock"]:
+        p.stdin.write(json.dumps({"text": text}) + "\n")
+        p.stdin.flush()
+        r = json.loads(p.stdout.readline() or "{}")
+    a, tgt, n = r.get("action", "none"), (r.get("target") or "").strip(), int(r.get("number") or 0)
+    line = re.sub(
+        r"^\W*(?:(?:hey|ok(?:ay)?)[,.!]?\s+)?(?:lenny|leela|let me)[,.!]?\s*", "", text.strip(), flags=re.I
+    ).lower()
+    if re.search(
+        r"\b(don'?t|do not|never|not|didn'?t|can'?t|cannot|won'?t|wouldn'?t|shouldn'?t|disable|without|unless|if)\b",
+        line,
+    ):
+        return {"ms": r.get("ms"), "skip": "a no is never a command"}
+    if r.get("kind") != "command" or a not in INTENT_WORDS or not re.search(INTENT_WORDS[a], line):
+        return {"ms": r.get("ms"), "skip": f"{r.get('kind')}/{a}"}
+    if a in ("open_app", "quit_app", "open_site"):
+        if not tgt or _key(tgt) not in _key(line):  # the app must be named in the line, not guessed
+            return {"ms": r.get("ms"), "skip": "no name in the line"}
+        return {"do": "quit" if a == "quit_app" else "open", "arg": tgt, "ms": r.get("ms")}
+    if a == "music_play" and tgt and _key(tgt) not in ("music", "somemusic", "song", "it"):
+        return {"ms": r.get("ms"), "skip": "a particular song"}  # "play the new Geese album" is Claude's
+    if a == "volume_set" and not 0 < n <= 100:
+        return {"ms": r.get("ms"), "skip": "no number"}
+    do, arg = {
+        "music_play": ("music", "play"),
+        "music_pause": ("music", "pause"),
+        "music_next": ("music", "next"),
+        "music_previous": ("music", "previous"),
+        "volume_up": ("volume", "up"),
+        "volume_down": ("volume", "down"),
+        "volume_set": ("volume", str(n)),
+        "sound_mute": ("mute", "on"),
+        "sound_unmute": ("mute", "off"),
+        "brighter": ("bright", "up"),
+        "dimmer": ("bright", "down"),
+        "dark_mode": ("dark", "on"),
+        "light_mode": ("dark", "off"),
+        "lock_screen": ("lock", ""),
+        "sleep_mac": ("sleep", ""),
+        "screenshot": ("shot", ""),
+        "copy_tab_link": ("copylink", ""),
+    }[a]
+    return {"do": do, "arg": arg, "ms": r.get("ms")}
+
+
+def _osa_args(script, *args):
+    """AppleScript with its values passed as arguments (on run argv), so no text can break out of a string."""
+    return subprocess.run(
+        ["osascript", "-e", script, *[str(a) for a in args]], capture_output=True, text=True, timeout=10
+    )
+
+
+def _front_browser():
+    for b in ("Google Chrome", "Safari", "Arc", "Brave Browser"):
+        if _osa(f'application "{b}" is running').stdout.strip() == "true":
+            return b
+    return ""
+
+
+SEARCH = {  # "search YouTube for jazz": the site's own search page
+    "youtube": "https://www.youtube.com/results?search_query={}",
+    "google": "https://www.google.com/search?q={}",
+    "reddit": "https://www.reddit.com/search/?q={}",
+    "amazon": "https://www.amazon.com/s?k={}",
+    "github": "https://github.com/search?q={}",
+    "twitter": "https://x.com/search?q={}",
+    "x": "https://x.com/search?q={}",
+    "wikipedia": "https://en.wikipedia.org/w/index.php?search={}",
+    "spotify": "https://open.spotify.com/search/{}",
+    "maps": "https://www.google.com/maps/search/{}",
+    "pinterest": "https://www.pinterest.com/search/pins/?q={}",
+    "instagram": "https://www.instagram.com/explore/search/keyword/?q={}",
+    "linkedin": "https://www.linkedin.com/search/results/all/?keywords={}",
+    "figma": "https://www.figma.com/community/search?query={}",
+    "dribbble": "https://dribbble.com/search/{}",
+    "etsy": "https://www.etsy.com/search?q={}",
+    "ebay": "https://www.ebay.com/sch/i.html?_nkw={}",
+}
+
+
+def _hands(*a, timeout=25):
+    """Run lenny-hands; its JSON answer, opening the Accessibility switch if that's what's missing."""
+    if not (h := hands_bin()):
+        return {"ok": False, "error": "lenny-hands isn't built"}
+    r = subprocess.run([h, *a], capture_output=True, text=True, timeout=timeout)
+    res = json.loads(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "{}")
+    if res.get("error") == "accessibility":
+        subprocess.run(
+            ["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"], timeout=5
+        )
+    return res or {"ok": False, "error": (r.stderr or "no answer").strip()[:200]}
+
+
 def reflex(do, arg):
     """One fixed action. {"ok": False} means the page hands the line to Claude instead."""
     try:
@@ -384,14 +559,36 @@ def reflex(do, arg):
                 n = name.replace('"', "")
                 r = _osa(f'if application "{n}" is running then tell application "{n}" to quit')
             return {"ok": r.returncode == 0, "name": say, "error": (r.stderr or "").strip()[:200]}
-        elif do == "music":
+        elif do == "music":  # Spotify or Music when one is playing; otherwise the Mac's media key (YouTube etc.)
+            video = arg.endswith("-video")  # "pause the video" / "pause YouTube": always the media key
+            arg = arg.removesuffix("-video")
             cmd = {"play": "play", "pause": "pause", "next": "next track", "previous": "previous track"}.get(arg)
             if not cmd:
                 return {"ok": False}
-            r = _osa(
-                'if application "Spotify" is running then\n'
-                f'tell application "Spotify" to {cmd}\nelse\ntell application "Music" to {cmd}\nend if'
+            state = (
+                ""
+                if video
+                else _osa(
+                    'if application "Spotify" is running then\ntell application "Spotify" to return "Spotify " & (player state as text)\n'
+                    'else if application "Music" is running then\ntell application "Music" to return "Music " & (player state as text)\nend if'
+                ).stdout.strip()
             )
+            app, _, playing = state.partition(" ")
+            # pause: only the app that's actually playing; play/next/back: the app if it's open
+            if app and (arg != "pause" or playing == "playing"):
+                r = _osa(f'tell application "{app}" to {cmd}')
+            elif h := hands_bin():
+                key = "play" if arg in ("play", "pause") else arg  # the one play-pause key does both
+                rr = subprocess.run([h, "media", key], capture_output=True, text=True, timeout=8)
+                res = json.loads(rr.stdout.strip().splitlines()[-1] if rr.stdout.strip() else "{}")
+                if res.get("error") == "accessibility":
+                    subprocess.run(
+                        ["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"],
+                        timeout=5,
+                    )
+                return res or {"ok": False}
+            else:
+                return {"ok": False, "error": "nothing playing"}
         elif do == "volume":
             now = "(output volume of (get volume settings))"
             to = {"up": f"{now} + 12", "down": f"{now} - 12"}.get(arg) or (
@@ -420,6 +617,192 @@ def reflex(do, arg):
                 return {"ok": False, "error": (r.stderr or "no browser tab").strip()[:200]}
             subprocess.run(["pbcopy"], input=url, text=True, timeout=5)
             return {"ok": True, "name": url}
+        elif do == "shortcut":  # one of your Shortcuts, by name; runs on its own (some take a while)
+            name = find_shortcut(arg)
+            if not name:
+                return {"ok": False, "error": "no such shortcut"}
+            subprocess.Popen(["shortcuts", "run", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return {"ok": True, "name": name}
+        elif do == "click":  # a button or menu item by its name, in the app you're in
+            if not (h := hands_bin()):
+                return {"ok": False, "error": "lenny-hands isn't built"}
+            r = subprocess.run([h, "click", arg], capture_output=True, text=True, timeout=8)
+            res = json.loads(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "{}")
+            if res.get("error") == "accessibility":  # first time: macOS asks; point them at the switch
+                subprocess.run(
+                    ["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"], timeout=5
+                )
+            return res or {"ok": False, "error": (r.stderr or "no answer").strip()[:200]}
+        elif do == "contact":  # people in Contacts by name -> [{name, emails, phones}]
+            if not (h := hands_bin()):
+                return {"ok": False, "error": "lenny-hands isn't built"}
+            r = subprocess.run([h, "contact", arg], capture_output=True, text=True, timeout=15)
+            res = json.loads(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "{}")
+            if res.get("error") == "contacts":
+                subprocess.run(
+                    ["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts"], timeout=5
+                )
+            return res or {"ok": False, "error": "no answer"}
+        elif do == "mailnew":  # a new message in Mail, in front; nothing is sent
+            r = _osa_args(
+                'on run argv\ntell application "Mail"\nset m to make new outgoing message with properties {visible:true}\n'
+                "activate\nreturn id of m\nend tell\nend run"
+            )
+            return {"ok": r.returncode == 0, "id": r.stdout.strip(), "error": (r.stderr or "").strip()[:200]}
+        elif do in ("mailto", "mailbody", "mailsend"):
+            a = json.loads(arg or "{}")
+            mid = str(int(a.get("id") or 0))
+            body = {
+                "mailto": "make new to recipient at end of to recipients with properties {address:item 1 of argv}",
+                "mailbody": "set content to item 1 of argv",
+                "mailsend": "send",
+            }[do]
+            r = _osa_args(
+                f'on run argv\ntell application "Mail" to tell outgoing message id {mid} to {body}\nend run',
+                a.get("addr") or a.get("text") or "",
+            )
+        elif do == "textopen":  # their conversation in Messages; nothing is typed or sent
+            r = subprocess.run(
+                ["open", "imessage:" + re.sub(r"[^\w@.+-]", "", arg)], capture_output=True, text=True, timeout=10
+            )
+        elif do == "textsend":  # only after they said "send it" to the exact words read back
+            a = json.loads(arg or "{}")
+            r = _osa_args(
+                'on run argv\ntell application "Messages"\nset s to 1st account whose service type = iMessage\n'
+                "send (item 2 of argv) to participant (item 1 of argv) of s\nend tell\nend run",
+                a.get("to", ""),
+                a.get("text", ""),
+            )
+        elif do == "note":  # a new note in Notes with what they said
+            r = _osa_args(
+                'on run argv\ntell application "Notes"\nmake new note with properties {body:item 1 of argv}\nactivate\nend tell\nend run',
+                arg,
+            )
+        elif do == "google":
+            r = subprocess.run(
+                ["open", "https://www.google.com/search?q=" + urllib.parse.quote(arg)],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+        elif do == "findfile":  # Spotlight by name; the best hit shown in Finder
+            q = re.sub(r"[\"'\\]", "", arg)
+            r = subprocess.run(
+                ["mdfind", "-onlyin", os.path.expanduser("~"), f"kMDItemDisplayName == '*{q}*'cd"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            hits = [h for h in r.stdout.splitlines() if "/Library/" not in h and "/." not in h]
+            if not hits:
+                return {"ok": False, "error": "no such file"}
+            hits.sort(key=lambda h: (q.lower() not in os.path.basename(h).lower()[: len(q) + 1], len(h)))
+            subprocess.run(["open", "-R", hits[0]], timeout=10)
+            return {"ok": True, "name": os.path.basename(hits[0])}
+        elif do == "tab":  # new / close a tab in the browser you use
+            if arg not in ("new", "close"):
+                return {"ok": False}
+            b = _front_browser()
+            if not b:
+                return {"ok": False, "error": "no browser open"}
+            if b == "Safari":
+                s = (
+                    'tell application "Safari" to tell front window to set current tab to (make new tab)'
+                    if arg == "new"
+                    else 'tell application "Safari" to close current tab of front window'
+                )
+            else:
+                s = (
+                    f'tell application "{b}" to tell front window to make new tab'
+                    if arg == "new"
+                    else f'tell application "{b}" to close active tab of front window'
+                )
+            r = _osa(s)
+        elif do == "keys":  # undo, copy, paste, save, scroll, full screen… as keystrokes into the app you're in
+            a = json.loads(arg or "{}")
+            return _hands("keys", a.get("combo", ""), a.get("app", ""))
+        elif do == "newin":  # "new file in Photoshop": open it, then Cmd-N
+            app = find_app(arg)
+            if not app:
+                return {"ok": False, "error": "no such app"}
+            subprocess.run(["open", app], timeout=10)
+            name = os.path.basename(app)[:-4]
+            res = _hands("keys", "cmd+n", name)
+            return {**res, "name": re.sub(r"^Adobe |\s+(19|20)\d\d$", "", name)}
+        elif do == "shotwin":  # one window (the app you're in, or the one named) -> clipboard
+            res = _hands("window", arg, timeout=8)
+            if not res.get("ok"):
+                return res
+            r = subprocess.run(
+                ["screencapture", "-c", "-x", "-o", "-l", str(res["id"])], capture_output=True, text=True, timeout=10
+            )
+            return {"ok": r.returncode == 0, "name": res.get("app", "")}
+        elif do == "sitesearch":  # a site's own search; no site named: the site you're on, else Google
+            a = json.loads(arg or "{}")
+            site, q = _key(a.get("site", "")), a.get("q", "").strip()
+            if not q:
+                return {"ok": False}
+            if not site and (b := _front_browser()):
+                tab = "URL of front document" if b == "Safari" else "URL of active tab of front window"
+                host = (
+                    urllib.parse.urlparse(_osa(f'tell application "{b}" to return {tab}').stdout.strip()).hostname or ""
+                )
+                site = next((k for k in SEARCH if re.search(rf"(^|\.){k}\.(com|org)$", host)), "")
+            tpl = SEARCH.get(site) or SEARCH["google"]
+            r = subprocess.run(["open", tpl.format(urllib.parse.quote(q))], capture_output=True, text=True, timeout=10)
+            return {"ok": r.returncode == 0, "name": site.capitalize() if site in SEARCH else "Google"}
+        elif do == "wifi":
+            ports = subprocess.run(
+                ["networksetup", "-listallhardwareports"], capture_output=True, text=True, timeout=10
+            ).stdout
+            m = re.search(r"Hardware Port: Wi-Fi\nDevice: (\S+)", ports)
+            if not m or arg not in ("on", "off"):
+                return {"ok": False, "error": "no Wi-Fi"}
+            r = subprocess.run(
+                ["networksetup", "-setairportpower", m.group(1), arg], capture_output=True, text=True, timeout=10
+            )
+        elif do == "dnd":  # macOS has no switch for Focus outside Shortcuts: one of yours that sets it
+            on = arg == "on"
+            names = shortcut_names()
+            pick = next(
+                (
+                    n
+                    for n in names
+                    if re.search(r"do not disturb|\bdnd\b|\bfocus\b", n, re.I)
+                    and bool(re.search(r"\boff\b|end|stop", n, re.I)) != on
+                ),
+                None,
+            ) or next(
+                (
+                    n
+                    for n in names
+                    if re.search(r"do not disturb|\bdnd\b|\bfocus\b", n, re.I)
+                    and not re.search(r"\b(on|off)\b", n, re.I)
+                ),
+                None,
+            )
+            if not pick:
+                return {"ok": False, "error": "no dnd shortcut", "say": "Make a Shortcut called Do Not Disturb with the Set Focus action, and I'll run it."}
+            subprocess.Popen(["shortcuts", "run", pick], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return {"ok": True, "name": pick}
+        elif do == "playing":  # what's on in Spotify or Music
+            r = _osa(
+                'if application "Spotify" is running then\ntell application "Spotify" to if player state is playing then return (name of current track) & " by " & (artist of current track)\nend if\n'
+                'if application "Music" is running then\ntell application "Music" to if player state is playing then return (name of current track) & " by " & (artist of current track)\nend if\nreturn ""'
+            )
+            return {"ok": True, "name": r.stdout.strip()}
+        elif do == "battery":
+            out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=10).stdout
+            m = re.search(r"(\d+)%;\s*([^;]+)", out)
+            if not m:
+                return {"ok": True, "name": ""}
+            how = {"charging": ", charging", "charged": ", plugged in", "finishing charge": ", charging"}.get(
+                m.group(2).strip(), ""
+            )
+            return {"ok": True, "name": f"{m.group(1)}%{how}"}
+        elif do == "call":  # FaceTime audio; FaceTime asks before it dials
+            num = re.sub(r"[^\w@.+-]", "", arg)
+            r = subprocess.run(["open", "facetime-audio://" + num], capture_output=True, text=True, timeout=10)
         elif do == "dark":
             r = _osa(
                 'tell application "System Events" to tell appearance preferences to set dark mode to '
@@ -2815,6 +3198,11 @@ class H(SimpleHTTPRequestHandler):
             if self.path == "/api/reflex":  # {do, arg}: an instant command on this Mac, no Claude (see reflex())
                 b = json.loads(raw or b"{}")
                 return self.send_json(reflex(str(b.get("do") or ""), str(b.get("arg") or "")))
+            if self.path == "/api/intent":  # {text}: a loosely worded command -> {do, arg} via Apple's model, or {}
+                b = json.loads(raw or b"{}")
+                return self.send_json(intent(str(b.get("text") or "")[:300]))
+            if self.path == "/api/shortcuts":  # the names of your Shortcuts, for the page's exact-name match
+                return self.send_json({"names": shortcut_names()})
             if self.path == "/api/pagelog":  # the window's own errors and mic/voice events -> page.log (for diagnosing)
                 b = json.loads(raw or b"{}")
                 with _append(ROOT / "page.log") as f:
@@ -3030,4 +3418,5 @@ if __name__ == "__main__":
     prune_say_cache()
     print(f"Lenny {__version__} on http://localhost:{PORT}")
     threading.Thread(target=warm_brain, daemon=True).start()  # his brain is ready before you speak
+    threading.Thread(target=_intent_proc, daemon=True).start()  # Apple's model loads now, not on your first command
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()

@@ -633,6 +633,12 @@
   html.light .side .rc-body{margin-top:24px} html.light .side .wk{gap:28px} html.light .side .paras{margin-top:20px}
   html.light .rq .rq-i + .rq-i{margin-top:14px} html.light .rq .rq-i .rq-s{margin-top:4px}
   /* Allow and To copy: the same card, over his window */
+  #loading{position:fixed;inset:0;z-index:96;display:flex;align-items:center;justify-content:center;background:#000;pointer-events:none}
+  #loading svg{width:32px;height:32px;animation:loadspin 1.2s linear infinite}
+  #loading circle{fill:none;stroke:rgba(205,180,106,.22);stroke-width:2.5}   /* the ring and the piece going round: one width */
+  #loading circle.arc{stroke:#cdb46a;stroke-dasharray:22 78;stroke-linecap:round}
+  @keyframes loadspin{to{transform:rotate(360deg)}}
+  .side .ap-cmd.full{max-height:none}   /* To copy: all of it; the window grows to fit, then scrolls */
   .side .ap-cmd{margin-top:14px;padding:12px 14px;border-radius:8px;background:#f2efe8;color:var(--k-ink);font:14px/1.5 Menlo,ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
   .side .para.dim{color:var(--k-ink2)}
   #approve .ap,#copyCard .ap{width:min(520px,100%);padding:28px 28px 22px;font:16px/1.5 var(--k-font);color:var(--k-ink);background:#fff;border-radius:14px}
@@ -687,7 +693,8 @@
   body.shot.chrome #holo,body.shot.chrome .room{visibility:hidden!important}
 </style>
 </head>
-<body data-state="idle">
+<body data-state="idle" class="waking">
+<div id="loading" role="status" aria-label="Loading Lenny"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><circle class="arc" cx="16" cy="16" r="13" pathLength="100"/></svg></div>
 <script>const MUSIC = false;   // no music (it crackled). Flip to bring it back.</script>
 <script>if (/[?&]panel=/.test(location.search)) document.documentElement.classList.add('sidewin'); if (window.__panels) document.documentElement.classList.add('inapp')
 // the app starts his window invisible: first thing, say whether the first hello is coming (stay hidden) or not (show him now)
@@ -1040,7 +1047,7 @@ const Side = (() => {
     const b = btn('Copied', () => fetch('/api/copy/again', { method: 'POST', body: JSON.stringify({ id: c.id }) })
       .then(x => { b.textContent = x.ok ? 'Copied' : 'Select it'; }).catch(() => { b.textContent = 'Select it'; }));
     setTimeout(() => { if (b.isConnected) b.textContent = 'Copy'; }, 2500);   // it's on the clipboard already
-    el.replaceChildren(h('h4', {}, c.label || 'To copy'), h('div', { class: 'ap-cmd' }, c.text), foot(btn('Close', close, 'dim'), b));
+    el.replaceChildren(h('h4', {}, c.label || 'To copy'), h('div', { class: 'ap-cmd full' }, c.text), foot(btn('Close', close, 'dim'), b));
     requestAnimationFrame(() => { const f = el.querySelector('.foot'); if (APP && f) APP.postMessage({ fit: Math.ceil(f.getBoundingClientRect().bottom + 28) }); });
   }
   function recap(arg) {
@@ -1867,7 +1874,7 @@ function mouthPlay(url, my) {
 mouth.addEventListener('waiting', () => { if (speaking) plog('voice paused mid-line, waiting for audio'); });
 // SPEAK. Streams his reply from /api/say into the `mouth` player.
 // `sayN` numbers each line, so a reply that arrives after you've talked over him is ignored.
-const REPEAT = /^(?:(?:sorry|what|huh|wait|lenny|leela)[,.!?]?\s+)*(?:(?:can|could|would) you\s+)?(?:repeat(?: that| it| yourself)?|say (?:that|it) again|say again|come again|what did you (?:just )?say|pardon(?: me)?|one more time)(?: please)?[.?!]*$/i;
+const REPEAT = /^(?:(?:sorry|what|huh|wait|lenny|leela)[,.!?]?\s+)*(?:(?:can|could|would) you\s+)?(?:repeat(?: that| it| yourself)?|say (?:that|it) again|say again|come again|what did you (?:just )?say|pardon(?: me)?|one more time|what was that|what'?d you say)(?: please)?[.?!]*$/i;
 let lastReply = '', hushAt = 0, replySpoken = false;
 // resolves once he's not mid-line (a stall line finishes before the real answer starts)
 setTimeout(() => plog('voice player: ' + (MSE ? 'chunked' : 'plain')), 3000);
@@ -2773,12 +2780,22 @@ async function heardText(text) {
   if (paused || muted) return;   // muted: nothing you say reaches him, even a sentence that was mid-flight
   if (dropped.length) roomMode = false;   // you just handed him something: what you say next is for him
   text = (text || '').trim();
+  if (wakingSince || heardFromWaking) { heardFromWaking = false; if (text) plog('ignored while waking up: ' + text); return dip(false); }
   if (!text || !/[a-z]/i.test(text)) return dip(false);
   if ((speaking || Date.now() - lastSpokeEnd < 2500) && isEcho(text)) { plog('ignored as his own voice: ' + text); return dip(false); }
   // room mode: after he's let three lines pass, people are talking to each other. Only his name gets through
   // (nothing goes to the brain meanwhile). He stays in the conversation again once he's called.
   // "not talking to you": he stops answering until you say his name (room mode). Free; nothing goes to Claude.
   // "stop" never goes to his brain (that's what made him say "Loading."): mid-job it stops the job, otherwise he just goes quiet
+  if (flow && Date.now() > flow.until) flow = null;
+  if (flow && STOP_SAID.test(text.trim())) flow = null;
+  if (flow && !STOP_SAID.test(text.trim())) {   // he asked a follow-up ("Who's it to?"): is this line the answer?
+    const f = flow, ans = text.trim().replace(ANS_LEAD, '').replace(/[.!?]+$/, '');
+    flow = null;   // one shot either way: answered, or dropped because you moved on
+    if (CANCEL.test(ans)) { you(text); jot('you', text); hush(); return sayLine('OK, dropped it.'); }
+    if (f.accept(text.trim()) && f.accept(ans)) { you(text); jot('you', text); hush(); return f.on(ans); }
+    plog('follow-up dropped (not an answer): ' + text);   // something else: handled as usual below
+  }
   if (STOP_SAID.test(text.trim())) { you(text); if (document.body.classList.contains('busy')) stopWork(); else { hush(); quietScreen(); } return; }
   if (ASIDE.test(text)) { you(text); roomMode = true; if (!introSpeaking) { jot('lenny', 'Okay.'); speak('Okay.'); } setTimeout(() => sub(`Quiet till you say “${$('entryName').textContent || 'Lenny'}”.`, { hint: true, hold: 6000 }), 1200); return; }   // never quiet without saying so on screen   // just "Okay.", then quiet until his name
   // mid-conversation: for 15s after he finishes a line, your reply is for him, no name needed
@@ -2807,18 +2824,18 @@ async function heardText(text) {
   if (!held && !introSpeaking && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); repeatAt = Date.now(); return; }
   // instant commands (screenshot, open/quit an app, music, volume, dark mode): done on this Mac, no Claude.
   // Only a short plain line matches; if the Mac can't do it (no such app…) the line goes to Claude as usual.
-  const rf = !held && reflexOf(text);
-  if (rf) {
-    you(text); jot('you', text); hush(); plog(`reflex ${rf.do} ${rf.arg}: ${text}`);
-    if (rf.local) { const t = rf.local(); if (t) { jot('lenny', t); speak(t); return; } return ask(text); }
-    fetch('/api/reflex', { method: 'POST', body: JSON.stringify(rf) }).then(r => r.json()).then(r => {
-      if (!r.ok) { plog(`reflex failed (${r.error || 'no'}), to Claude: ${text}`); return ask(text); }
-      const t = rf.say(r.name || rf.arg);
-      if (t) { jot('lenny', t); if (rf.voice !== false) speak(t); }
-    }).catch(() => ask(text));
-    return;
+  const rf = !held && !bareName(text) && reflexOf(text);   // just "Lenny": wait, the rest of the sentence may be coming
+  if (rf) return runReflex(rf, text, false);
+  // loosely worded ("turn it down a bit", "kill Slack"): Apple's on-device model picks one, about a second.
+  // Only a short line that names something a command does is asked; no pick, and it goes to Claude as usual.
+  let shown = false;
+  if (!held && intentWorth(text)) {
+    you(text); shown = true;
+    const ir = await fetch('/api/intent', { method: 'POST', body: JSON.stringify({ text }) }).then(r => r.json()).catch(() => ({}));
+    plog(`intent ${ir.do || '-'} ${ir.arg || ''} ${ir.ms ?? '?'}ms${ir.skip ? ' (' + ir.skip + ')' : ''}: ${text}`);
+    if (ir.do && !held) return runReflex({ do: ir.do, arg: ir.arg || '', ...sayOf(ir.do, ir.arg || '') }, text, true);
   }
-  wake(); you(text); introSpeaking ? dip(false) : hush();   // the first hello plays on: what you said waits for its end
+  wake(); if (!shown) you(text); introSpeaking ? dip(false) : hush();   // the first hello plays on: what you said waits for its end
   // don't cut him off: a half sentence ("make an outline for", "um", "...") waits for the rest.
   // Anything he says next is joined on; it goes once he's been quiet HOLD_MS (or he finishes the thought).
   held = held ? held + ' ' + text : text;
@@ -2829,9 +2846,84 @@ async function heardText(text) {
   const tick = () => { heldT = setTimeout(() => (hearing || transcribing || introSpeaking) ? tick() : sendHeld(), wait); };
   tick();
 }
-const NAME_LEAD = /^\W*(?:(?:hey|ok(?:ay)?)[,.!]?\s+)?(?:let me|[a-z']+)[,.!]?\s+/i;   // "Lenny, " / "Let me " / "Hey Leela, "
-const RF_ASK = String.raw`(?:please\s+)?(?:(?:can|could|would) you\s+)?`, RF_END = String.raw`(?:\s+(?:please|now|for me))?[.!?]*$`;
-const RF_APP = String.raw`(?!(?:the|my|a|an|this|that|it|up|all|everything|some|new)\b)([a-z0-9][\w'.-]*(?:\s+[\w'.-]+){0,2})`;
+// ---------- follow-ups: an instant command that's missing something asks for it, and your next line is the
+// answer (no name needed, no Claude). 45 seconds to answer; "never mind" drops it. Nothing is ever sent unless
+// you say "send" to the exact message.
+let flow = null;
+const CANCEL = /^(?:never\s*mind|cancel|forget (?:it|that)|nothing|no thanks)\b/i;
+const ANS_LEAD = /^\W*(?:(?:hey|ok(?:ay)?)[,.!]?\s+)?(?:lenny|leela|let me)[,.!]?\s+/i;
+function sayLine(t) { jot('lenny', t); speak(t); }
+// accept: which lines count as the answer. Default: anything that isn't another command or a question; those drop
+// the follow-up and are handled as usual (you're never stuck in one). FREE takes the next line whatever it is (the words of a message).
+const FREE = () => true;
+function askBack(q, on, accept) { flow = { on, accept: accept || (t => !reflexOf(t) && !asking(t)), until: Date.now() + 45000 }; sayLine(q); }
+const hands = (d, a = '') => fetch('/api/reflex', { method: 'POST', body: JSON.stringify({ do: d, arg: typeof a === 'string' ? a : JSON.stringify(a) }) }).then(r => r.json()).catch(() => ({}));
+// a name -> one person with an address ('emails', or 'phones' then 'emails' for a text); asks which if several
+function whoFlow(name, need, then) {
+  name = name.trim().replace(/[.!?]+$/, '').replace(/^(?:answer|it'?s|its|to|for|send it to)\s+/i, '');
+  if (/\S@\S/.test(name)) return then({ name, addr: name.replace(/\s+/g, '') });
+  if (/^\+?[\d\s().-]{7,}$/.test(name)) return then({ name, addr: name.replace(/[^\d+]/g, '') });
+  hands('contact', name).then(r => {
+    if (r.error === 'contacts') return sayLine('I need your Contacts. Switch me on there, then ask again.');
+    const addr = p => need.map(k => p[k]?.[0]).find(Boolean);
+    const ps = (r.people || []).filter(addr);
+    if (!ps.length) return askBack(`I couldn't find ${name}. Who's it to?`, a => whoFlow(a, need, then));
+    if (ps.length === 1) return then({ name: ps[0].name, addr: addr(ps[0]) });
+    const list = ps.slice(0, 3).map(p => p.name);
+    askBack(`Which one: ${list.slice(0, -1).join(', ')} or ${list.at(-1)}?`, a => {
+      const k = a.toLowerCase(), said = name.toLowerCase();
+      const p = ps.find(p => k.includes(p.name.toLowerCase())) || ps.find(p => p.name.toLowerCase().split(/\s+/).some(w => w.length > 1 && !said.includes(w) && k.includes(w)));
+      p ? then({ name: p.name, addr: addr(p) }) : sayLine('Not sure which. Say it again with the full name.');
+    });
+  });
+}
+// "draft an email (to Jesse)": a new message in Mail right away, then who, then what it says. Sent only on "send it".
+function emailFlow(to) {
+  hands('mailnew').then(m => {
+    if (!m.ok) return sayLine('Mail didn’t open.');
+    const body = [], put = () => hands('mailbody', { id: m.id, text: body.join('\n\n') });
+    // only "send it", "add …" or "that's it" count here; anything else and the email just stays in Mail
+    const more = q => askBack(q, a => {
+      if (/^send\b/i.test(a)) return hands('mailsend', { id: m.id }).then(r => sayLine(r.ok ? 'Sent.' : 'It didn’t send. It’s still in Mail.'));
+      if (/^add\b/i.test(a)) { body.push(a.replace(/^add\s*(?:that\s*)?/i, '')); put(); return more('Added. Send it?'); }
+      sayLine('It’s in Mail, not sent.');
+    }, t => /^\W*(?:(?:lenny|leela)[,.!]?\s+)?(?:send|add|no|nope|that'?s (?:it|all)|done|leave it|not yet)\b/i.test(t));
+    const who = n => whoFlow(n, ['emails'], p => hands('mailto', { id: m.id, addr: p.addr }).then(() =>
+      askBack(`To ${p.name}. What should it say?`, a => { body.push(a); put(); more('It’s in Mail. Send it, or add more?'); }, FREE)));
+    to ? who(to) : askBack('Who’s it to?', who);
+  });
+}
+// "call Jesse": FaceTime audio to them (FaceTime shows its own Call button before it dials)
+function callFlow(to) {
+  whoFlow(to, ['phones', 'emails'], p => hands('call', p.addr).then(r => sayLine(r.ok ? `Calling ${p.name}.` : 'FaceTime didn’t open.')));
+}
+// "text Jesse": their conversation opens, you say the words, he reads them back, and sends only on yes
+function textFlow(to) {
+  const who = n => whoFlow(n, ['phones', 'emails'], p => {
+    hands('textopen', p.addr);
+    askBack(`To ${p.name}. What should it say?`, a => askBack(`“${a}.” Send it?`, b =>
+      /^(?:yes|yeah|yep|yup|send|do it|go ahead|sure)\b/i.test(b)
+        ? hands('textsend', { to: p.addr, text: a }).then(r => sayLine(r.ok ? 'Sent.' : 'It didn’t send.'))
+        : sayLine('Not sent.'), t => /^\W*(?:(?:lenny|leela)[,.!]?\s+)?(?:yes|yeah|yep|yup|send|do it|go ahead|sure|no|nope|don'?t|not yet|wait)\b/i.test(t)), FREE);
+  });
+  to ? who(to) : askBack('Who’s it to?', who);
+}
+// an instant command: done on this Mac, no Claude. If the Mac can't (no such app, button or shortcut), Claude gets the line
+function runReflex(rf, text, shown) {
+  if (!shown) you(text);
+  jot('you', text); hush(); plog(`reflex ${rf.do} ${rf.arg}: ${text}`);
+  if (rf.local) { const t = rf.local(); if (t === true) return; if (t) { jot('lenny', t); speak(t); return; } return ask(text); }
+  fetch('/api/reflex', { method: 'POST', body: JSON.stringify({ do: rf.do, arg: rf.arg }) }).then(r => r.json()).then(r => {
+    if (r.error === 'accessibility') { const t = 'Switch me on in Accessibility, then ask again.'; jot('lenny', t); speak(t); return; }
+    if (!r.ok && r.say) return sayLine(r.say);
+    if (!r.ok) { plog(`reflex failed (${r.error || 'no'}), to Claude: ${text}`); return ask(text); }
+    const t = rf.say(r.name || rf.arg);
+    if (t) { jot('lenny', t); if (rf.voice !== false) speak(t); else sub(t, { hint: true, hold: 2500 }); }
+  }).catch(() => ask(text));
+}
+const NAME_LEAD = /^\W*(?:(?:hey|ok(?:ay)?)[,.!]?\s+)?(?!(?:don'?t|do|never|not|didn'?t|can'?t|won'?t|wouldn'?t|shouldn'?t|disable|what'?s|who'?s|i'?d|i'?ll|i|you|we|should|why|always|maybe)\b)(?:let me|[a-z']+)[,.!]?\s+(?:(?:um+|uh+)[,.]?\s+)*/i;   // "Lenny, " / "Let me " / "Hey Leela, "
+const RF_ASK = String.raw`(?:(?:um+|uh+|so)[,.]?\s+)*(?:please\s+)?(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:go ahead and\s+|just\s+)?`, RF_END = String.raw`(?:[,\s]+(?:please|now|right now|for me|thanks))*[.!?]*$`;
+const RF_APP = String.raw`(?!(?:the|my|a|an|this|that|it|up|all|everything|some|new)\b)([a-z0-9][\w'.-]*(?:\s+[\w'.-]+){0,2}?)(?:\s+app)?`;
 const rfx = (body) => new RegExp('^' + RF_ASK + '(?:' + body + ')' + RF_END, 'i');
 const RF_N = String.raw`(\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty[- ]five|sixty|half\s+an)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)`;
 const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, 'forty five': 45, 'forty-five': 45, sixty: 60 };
@@ -2849,35 +2941,172 @@ function timerSet(n, unit, what) {
   return what ? `OK, in ${len}.` : `Timer, ${len}.`;
 }
 const REFLEXES = [
-  { re: rfx(String.raw`(?:take|grab|get|snap)\s+(?:me\s+)?a\s+screen\s?shot(?:\s+(?:and\s+)?(?:paste|put|copy|save)\s+it)?(?:\s+(?:to|on|in|into)\s+(?:my|the)\s+clipboard)?`), do: 'shot', say: () => 'Got it. It’s on your clipboard.' },
+  { re: rfx(String.raw`(?:(?:take|grab|get|snap)\s+(?:me\s+)?(?:an?\s+)?)?screen\s?shot(?:\s+(?:this|that|my\s+screen))?(?:\s+(?:and\s+)?(?:paste|put|copy|save)\s+it)?(?:\s+(?:to|on|in|into)\s+(?:my|the)\s+clipboard)?`), do: 'shot', say: () => 'Got it. It’s on your clipboard.' },
   { re: rfx(String.raw`(?:open|launch)(?:\s+up)?\s+` + RF_APP), do: 'open', arg: m => m[1], say: n => `${n} is open.` },
-  { re: rfx(String.raw`(?:quit|close)\s+` + RF_APP), do: 'quit', arg: m => m[1], say: n => `Closed ${n}.` },
+  { re: rfx(String.raw`(?:quit|close|exit|shut\s+down)(?:\s+out\s+of)?\s+(?!(?:this\s+|the\s+|current\s+)*tab\b)` + RF_APP), do: 'quit', arg: m => m[1], say: n => `Closed ${n}.` },
+  // the video / YouTube: the Mac's play-pause key, whatever's playing it
+  { re: rfx(String.raw`(?:pause|stop)\s+(?:the\s+|this\s+)?(?:video|youtube|youtube\s+video)|pause\s+(?:that|this)`), do: 'music', arg: () => 'pause-video', say: () => 'Paused.' },
+  { re: rfx(String.raw`(?:play|resume|unpause)\s+(?:the\s+|this\s+)?(?:video|youtube|youtube\s+video)`), do: 'music', arg: () => 'play-video', say: () => 'Playing.', voice: false },
   { re: rfx(String.raw`(?:pause|stop)(?:\s+(?:the\s+)?(?:music|song|track))?|pause\s+it`), do: 'music', arg: () => 'pause', say: () => 'Paused.' },
   { re: rfx(String.raw`(?:play|resume|unpause)(?:\s+(?:the\s+)?(?:music|song))?|play\s+it`), do: 'music', arg: () => 'play', say: () => 'Playing.', voice: false },
-  { re: rfx(String.raw`(?:next|skip)(?:\s+(?:this\s+|the\s+)?(?:song|track|one))?|skip\s+it|next\s+song`), do: 'music', arg: () => 'next', say: () => 'Next.', voice: false },
-  { re: rfx(String.raw`(?:previous|last)\s+(?:song|track)|previous|go\s+back\s+a\s+(?:song|track)`), do: 'music', arg: () => 'previous', say: () => 'Back one.', voice: false },
-  { re: rfx(String.raw`(?:turn\s+(?:the\s+)?volume\s+up|volume\s+up|turn\s+(?:it|the\s+music)\s+up|louder)`), do: 'volume', arg: () => 'up', say: () => 'Louder.' },
-  { re: rfx(String.raw`(?:turn\s+(?:the\s+)?volume\s+down|volume\s+down|turn\s+(?:it|the\s+music)\s+down|quieter|softer)`), do: 'volume', arg: () => 'down', say: () => 'Quieter.' },
+  { re: rfx(String.raw`(?:(?:play|skip\s+to|go\s+to)\s+the\s+)?next\s+(?:song|track)|(?:next|skip)(?:\s+(?:this\s+|the\s+)?(?:song|track|one))?|skip\s+it|next\s+song`), do: 'music', arg: () => 'next', say: () => 'Next.', voice: false },
+  { re: rfx(String.raw`(?:(?:play|go\s+back\s+to)\s+(?:the\s+)?)?(?:previous|last)\s+(?:song|track)|previous|go\s+back\s+a\s+(?:song|track)`), do: 'music', arg: () => 'previous', say: () => 'Back one.', voice: false },
+  { re: rfx(String.raw`(?:(?:turn|crank)\s+up\s+the\s+(?:volume|music)|(?:raise|increase)\s+the\s+volume|make\s+it\s+louder|turn\s+(?:the\s+)?volume\s+up|volume\s+up|turn\s+(?:it|the\s+music)\s+up|louder)`), do: 'volume', arg: () => 'up', say: () => 'Louder.' },
+  { re: rfx(String.raw`(?:turn\s+down\s+the\s+(?:volume|music)|(?:lower|decrease)\s+the\s+volume|make\s+it\s+quieter|turn\s+(?:the\s+)?volume\s+down|volume\s+down|turn\s+(?:it|the\s+music)\s+down|quieter|softer)`), do: 'volume', arg: () => 'down', say: () => 'Quieter.' },
   { re: rfx(String.raw`(?:set\s+(?:the\s+)?)?volume\s+(?:to\s+)?(\d{1,3})(?:\s*(?:%|percent))?`), do: 'volume', arg: m => m[1], say: n => `Volume ${n}.` },
-  { re: rfx(String.raw`(?:go\s+to|visit|pull\s+up)\s+(?!(?:dark|light)\s+mode|sleep|bed\b)(\S+(?:\s+\S+){0,2})`), do: 'open', arg: m => m[1], say: n => `${n} is open.` },
+  { re: rfx(String.raw`(?:go\s+to|visit|pull\s+up)\s+(?!(?:dark|light)\s+mode|sleep|bed\b|the\s+next\b|the\s+(?:top|bottom)\b)(?:my\s+)?(\S+(?:\s+\S+){0,2})`), do: 'open', arg: m => m[1], say: n => `${n} is open.` },
   { re: rfx(String.raw`mute\s+(?:the\s+|my\s+)?(?:sound|volume|audio|mac|computer|speakers?)`), do: 'mute', arg: () => 'on', say: () => 'Sound off.', voice: false },
-  { re: rfx(String.raw`unmute\s+(?:the\s+|my\s+)?(?:sound|volume|audio|mac|computer|speakers?)|turn\s+(?:the\s+)?sound\s+(?:back\s+)?on`), do: 'mute', arg: () => 'off', say: () => 'Sound on.' },
-  { re: rfx(String.raw`brighter|(?:turn\s+)?(?:the\s+)?brightness\s+up|turn\s+up\s+the\s+brightness|make\s+(?:the\s+|my\s+)?screen\s+brighter`), do: 'bright', arg: () => 'up', say: () => 'Brighter.' },
-  { re: rfx(String.raw`dimmer|dim\s+(?:the\s+|my\s+)?screen|(?:turn\s+)?(?:the\s+)?brightness\s+down|turn\s+down\s+the\s+brightness|make\s+(?:the\s+|my\s+)?screen\s+dimmer`), do: 'bright', arg: () => 'down', say: () => 'Dimmer.' },
+  { re: rfx(String.raw`unmute(?:\s+(?:the\s+|my\s+)?(?:sound|volume|audio|mac|computer|speakers?))?|turn\s+(?:the\s+)?sound\s+(?:back\s+)?on`), do: 'mute', arg: () => 'off', say: () => 'Sound on.' },
+  { re: rfx(String.raw`brighter|(?:increase|raise)\s+(?:the\s+)?brightness|(?:turn\s+)?(?:the\s+)?brightness\s+up|turn\s+up\s+the\s+brightness|make\s+(?:the\s+|my\s+)?screen\s+brighter`), do: 'bright', arg: () => 'up', say: () => 'Brighter.' },
+  { re: rfx(String.raw`dimmer|(?:lower|decrease|reduce)\s+(?:the\s+)?brightness|dim\s+(?:the\s+|my\s+)?screen|(?:turn\s+)?(?:the\s+)?brightness\s+down|turn\s+down\s+the\s+brightness|make\s+(?:the\s+|my\s+)?screen\s+dimmer`), do: 'bright', arg: () => 'down', say: () => 'Dimmer.' },
   { re: rfx(String.raw`lock\s+(?:the\s+|my\s+)?(?:screen|mac|computer|laptop)`), do: 'lock', say: () => '', voice: false },
   { re: rfx(String.raw`put\s+(?:the\s+|my\s+)?(?:mac|computer|laptop)\s+to\s+sleep|sleep\s+(?:the\s+|my\s+)?(?:mac|computer|laptop)`), do: 'sleep', say: () => '', voice: false },
-  { re: rfx(String.raw`copy\s+(?:this|the)\s+(?:tab'?s\s+|page'?s\s+)?(?:link|url|address)|copy\s+(?:the\s+)?(?:link|url)\s+(?:of|to|for)\s+this\s+(?:tab|page)`), do: 'copylink', say: () => 'Link copied.' },
+  { re: rfx(String.raw`copy\s+(?:(?:this|the)\s+)?(?:tab'?s\s+|page'?s\s+)?(?:link|url|address)|copy\s+(?:the\s+)?(?:link|url)\s+(?:of|to|for)\s+this\s+(?:tab|page)`), do: 'copylink', say: () => 'Link copied.' },
   { re: rfx(String.raw`what\s+time\s+is\s+it|what(?:'?s|\s+is)\s+the\s+time|(?:tell\s+me\s+)?the\s+time`), local: () => 'It’s ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '') + '.' },
   { re: rfx(String.raw`what(?:'?s|\s+is)\s+(?:the\s+date|today'?s\s+date|the\s+date\s+today)|what\s+day\s+is\s+(?:it|today)(?:\s+today)?`), local: () => 'It’s ' + new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) + '.' },
-  { re: rfx(String.raw`(?:set\s+(?:a\s+|the\s+)?)?(?:timer|alarm)\s+(?:for\s+)?` + RF_N + String.raw`|(?:set\s+)?(?:an?\s+)?` + RF_N + String.raw`\s+timer`), local: m => timerSet(m[1] || m[3], m[2] || m[4], '') },
+  { re: rfx(String.raw`(?:(?:set|start)\s+(?:a\s+|the\s+)?)?(?:timer|alarm)\s+(?:for\s+)?` + RF_N + String.raw`|(?:set\s+)?(?:an?\s+)?` + RF_N + String.raw`\s+timer`), local: m => timerSet(m[1] || m[3], m[2] || m[4], '') },
   { re: rfx(String.raw`remind\s+me\s+in\s+` + RF_N + String.raw`\s+(?:to\s+|that\s+|about\s+)?(.{1,80}?)|in\s+` + RF_N + String.raw`\s+remind\s+me\s+(?:to\s+|that\s+|about\s+)?(.{1,80}?)`), local: m => timerSet(m[1] || m[4], m[2] || m[5], m[3] || m[6]) },
   { re: rfx(String.raw`(?:(?:turn\s+on|switch\s+to|go\s+to|use)\s+)?dark\s+mode(?:\s+on)?`), do: 'dark', arg: () => 'on', say: () => 'Dark mode.' },
   { re: rfx(String.raw`(?:(?:turn\s+on|switch\s+to|go\s+to|use)\s+)?light\s+mode(?:\s+on)?|(?:turn\s+off)\s+dark\s+mode|dark\s+mode\s+off`), do: 'dark', arg: () => 'off', say: () => 'Light mode.' },
+  // ---- your Mac by voice, no Claude (keystrokes go to the app you're in) ----
+  { re: rfx(String.raw`minimi[sz]e(?:\s+(?:this|the|that|it))?(?:\s+window)?`), do: 'keys', arg: () => JSON.stringify({ combo: 'cmd+m' }), say: () => 'Minimized.', voice: false },
+  { re: rfx(String.raw`(?:make\s+(?:it|this|the\s+window)\s+|go\s+|enter\s+|exit\s+|leave\s+)?full\s*screen`), do: 'keys', arg: () => JSON.stringify({ combo: 'ctrl+cmd+f' }), say: () => 'Full screen.', voice: false },
+  { re: rfx(String.raw`close\s+(?:this|the)\s+window`), do: 'keys', arg: () => JSON.stringify({ combo: 'cmd+w' }), say: () => 'Closed.', voice: false },
+  { re: rfx(String.raw`show\s+(?:me\s+)?(?:the\s+|my\s+)?desktop`), do: 'keys', arg: () => JSON.stringify({ combo: 'f11' }), say: () => 'Desktop.', voice: false },
+  { re: rfx(String.raw`switch\s+(?:over\s+)?to\s+` + RF_APP), do: 'open', arg: m => m[1], say: () => '', voice: false },
+  { re: rfx(String.raw`undo(?:\s+(?:that|it|this))?`), do: 'keys', arg: () => JSON.stringify({ combo: 'cmd+z' }), say: () => 'Undone.', voice: false },
+  { re: rfx(String.raw`redo(?:\s+(?:that|it|this))?`), do: 'keys', arg: () => JSON.stringify({ combo: 'cmd+shift+z' }), say: () => 'Redone.', voice: false },
+  { re: rfx(String.raw`copy(?:\s+(?:that|this|it))?`), do: 'keys', arg: () => JSON.stringify({ combo: 'cmd+c' }), say: () => 'Copied.', voice: false },
+  { re: rfx(String.raw`paste(?:\s+(?:it|that|this))?(?:\s+(?:here|in))?`), do: 'keys', arg: () => JSON.stringify({ combo: 'cmd+v' }), say: () => 'Pasted.', voice: false },
+  { re: rfx(String.raw`select\s+(?:all|everything)`), do: 'keys', arg: () => JSON.stringify({ combo: 'cmd+a' }), say: () => 'All selected.', voice: false },
+  { re: rfx(String.raw`save(?:\s+(?:it|this|that|the\s+file|my\s+work))?`), do: 'keys', arg: () => JSON.stringify({ combo: 'cmd+s' }), say: () => 'Saved.', voice: false },
+  { re: rfx(String.raw`scroll\s+down|page\s+down`), do: 'keys', arg: () => JSON.stringify({ combo: 'pagedown' }), say: () => '', voice: false },
+  { re: rfx(String.raw`scroll\s+up|page\s+up`), do: 'keys', arg: () => JSON.stringify({ combo: 'pageup' }), say: () => '', voice: false },
+  { re: rfx(String.raw`(?:scroll|go|jump)\s+(?:to\s+)?(?:the\s+)?top`), do: 'keys', arg: () => JSON.stringify({ combo: 'cmd+up' }), say: () => '', voice: false },
+  { re: rfx(String.raw`(?:scroll|go|jump)\s+(?:to\s+)?(?:the\s+)?bottom`), do: 'keys', arg: () => JSON.stringify({ combo: 'cmd+down' }), say: () => '', voice: false },
+  { re: rfx(String.raw`(?:make|create|open|start)\s+(?:a\s+)?new\s+(?:file|document|doc|project|canvas|sketch)\s+in\s+` + RF_APP), do: 'newin', arg: m => m[1], say: n => `New file in ${n}.`, voice: false },
+  { re: rfx(String.raw`(?:take\s+(?:a\s+)?)?screen\s?shot\s+(?:of\s+)?(?:this|the)\s+window`), do: 'shotwin', arg: () => '', say: () => 'Got the window. It’s on your clipboard.' },
+  { re: rfx(String.raw`(?:take\s+(?:a\s+)?)?screen\s?shot\s+of\s+(?:my\s+|the\s+)?` + RF_APP + String.raw`(?:\s+window)?`), do: 'shotwin', arg: m => m[1], say: n => `Got ${n}. It’s on your clipboard.` },
+  // ---- search a site: "search YouTube for jazz", "look up jazz on YouTube", "search for jazz" (the site you're on) ----
+  { re: rfx(String.raw`search\s+(youtube|google|reddit|amazon|github|twitter|x|wikipedia|spotify|maps|pinterest|instagram|linkedin|figma|dribbble|etsy|ebay)\s+for\s+(.{2,80}?)`), do: 'sitesearch', arg: m => JSON.stringify({ site: m[1], q: m[2] }), say: () => '', voice: false },
+  { re: rfx(String.raw`(?:search|look\s+up)\s+(?:for\s+)?(.{2,80}?)\s+on\s+(youtube|google|reddit|amazon|github|twitter|x|wikipedia|spotify|maps|pinterest|instagram|linkedin|figma|dribbble|etsy|ebay)`), do: 'sitesearch', arg: m => JSON.stringify({ site: m[2], q: m[1] }), say: () => '', voice: false },
+  { re: rfx(String.raw`search\s+for\s+(.{2,80}?)`), do: 'sitesearch', arg: m => JSON.stringify({ site: '', q: m[1] }), say: () => '', voice: false },
+  // ---- switches ----
+  { re: rfx(String.raw`(?:turn|switch)\s+(on|off)\s+(?:the\s+|my\s+)?wi-?\s?fi|(?:turn|switch)\s+(?:the\s+|my\s+)?wi-?\s?fi\s+(on|off)|wi-?\s?fi\s+(on|off)`), do: 'wifi', arg: m => (m[1] || m[2] || m[3]).toLowerCase(), say: a => '' , voice: false },
+  { re: rfx(String.raw`(?:turn\s+(on|off)\s+)?(?:do\s+not\s+disturb|dnd|focus\s+mode)(?:\s+(on|off))?|(?:turn|switch)\s+(?:do\s+not\s+disturb|dnd|focus\s+mode)\s+(on|off)`), do: 'dnd', arg: m => (m[1] || m[2] || m[3] || 'on').toLowerCase(), say: () => '', voice: false },
+  // ---- quick answers ----
+  { re: rfx(String.raw`what(?:'?s|\s+is)\s+(?:this\s+song|this\s+track|playing|the\s+song|on)(?:\s+right\s+now)?|what\s+song\s+is\s+(?:this|playing)`), do: 'playing', say: n => n ? `${n}.` : 'Nothing’s playing in Spotify or Music.' },
+  { re: rfx(String.raw`how(?:'?s|\s+is|\s+much)\s+(?:my\s+|the\s+)?battery(?:\s+(?:left|life))?|(?:what'?s\s+)?(?:my\s+|the\s+)?battery(?:\s+(?:level|life|percentage|at))?`), do: 'battery', say: n => n ? `Battery’s at ${n}.` : 'This Mac has no battery.' },
+  { re: rfx(String.raw`(?:what'?s|what\s+is|calculate|how\s+much\s+is)\s+(.{3,60}?)`), local: m => mathOf(m[1]) || convOf(m[1]) || null, only: m => !!(mathOf(m[1]) || convOf(m[1])) },
+  { re: rfx(String.raw`(?:convert\s+)?(\d[\d.,]*\s*[a-z°]+(?:\s+[a-z]+)?\s+(?:in|to|into)\s+[a-z°]+(?:\s+[a-z]+)?)|how\s+many\s+([a-z]+(?:\s+[a-z]+)?\s+(?:are\s+|is\s+)?in\s+(?:an?\s+|\d[\d.,]*\s*)[a-z]+(?:\s+[a-z]+)?)`), local: m => convOf(m[1] || m[2]) || null, only: m => !!convOf(m[1] || m[2]) },
+  { re: rfx(String.raw`(?:wake\s+me(?:\s+up)?|set\s+(?:an?\s+|my\s+)?alarm(?:\s+for)?|alarm(?:\s+for)?)\s+(?:at\s+)?(\d{1,2})(?::?(\d\d))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)?(?:\s+(?:tomorrow|tonight|today))?`), local: m => alarmAt(m[1], m[2], m[3], '') },
+  { re: rfx(String.raw`remind\s+me\s+at\s+(\d{1,2})(?::?(\d\d))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)?\s+(?:to\s+|that\s+|about\s+)(.{1,80}?)`), local: m => alarmAt(m[1], m[2], m[3], m[4]) },
+  { re: rfx(String.raw`remind\s+me\s+(?:to\s+|about\s+)(.{1,80}?)\s+in\s+` + RF_N), local: m => timerSet(m[2], m[3], m[1]) },
+  { re: rfx(String.raw`(?:call|facetime|ring|phone)\s+(?!(?:it|me|that|this|back|off|out|him|her|them|up|in)\b)([a-z][\w'.@+-]*(?:\s+(?!about|saying|that|and|with|re|telling|asking)[\w'.@+-]+){0,2})`), local: m => (callFlow(m[1]), true) },
+  // follow-ups: these ask for what's missing and take your next line as the answer (see askBack())
+  { re: rfx(String.raw`(?:open\s+(?:mac\s+|apple\s+)?mail\s+and\s+)?(?:draft|write|compose|start|send|new)\s+(?:me\s+)?(?:an?\s+)?(?:new\s+)?(?:e-?mail|mail)(?:\s+(?:to|for)\s+([a-z][\w'.@+-]*(?:\s+(?!about|saying|that|and|with|re|telling|asking)[\w'.@+-]+){0,2}))?|e-?mail\s+(?!me\b)([a-z][\w'.@+-]*(?:\s+(?!about|saying|that|and|with|re|telling|asking)[\w'.@+-]+){0,2})`), local: m => (emailFlow(m[1] || m[2] || ''), true) },
+  { re: rfx(String.raw`(?:open\s+messages\s+and\s+)?(?:draft|write|compose|start|send)\s+(?:an?\s+)?(?:new\s+)?(?:text|message|imessage)(?:\s+(?:to|for)\s+([a-z][\w'.@+-]*(?:\s+(?!about|saying|that|and|with|re|telling|asking)[\w'.@+-]+){0,2}))?|(?:text|message)\s+(?!me\b)([a-z][\w'.@+-]*(?:\s+(?!about|saying|that|and|with|re|telling|asking)[\w'.@+-]+){0,2})`), local: m => (textFlow(m[1] || m[2] || ''), true) },
+  { re: rfx(String.raw`(?:make|take|start|create|write)\s+(?:a\s+)?(?:new\s+)?note|new\s+note`), local: () => (askBack('What should it say?', a => hands('note', a).then(r => sayLine(r.ok ? 'Noted.' : 'Notes didn’t open.')), FREE), true) },
+  { re: rfx(String.raw`(?:set|start)\s+(?:a\s+|the\s+)?timer`), local: () => (askBack('How long?', a => { const m = a.match(new RegExp(RF_N, 'i')); sayLine((m && timerSet(m[1], m[2], '')) || 'I didn’t catch a time.'); }, t => new RegExp(RF_N, 'i').test(t)), true) },
+  { re: rfx(String.raw`remind\s+me\s+(?:to\s+|about\s+)(.{1,80}?)`), local: m => (askBack('When? Like, in 20 minutes.', a => { const n = a.match(new RegExp(RF_N, 'i')); sayLine((n && timerSet(n[1], n[2], m[1])) || 'I didn’t catch a time.'); }, t => new RegExp(RF_N, 'i').test(t)), true) },
+  { re: rfx(String.raw`open\s+(?:an?\s+|some\s+)?app`), local: () => (askBack('Which app?', a => runReflex({ do: 'open', arg: a.replace(/[.!?]+$/, ''), ...sayOf('open', '') }, a, true)), true) },
+  // "Lenny, mute" / "mute yourself": his own mic off (the Unmute button brings him back)
+  { re: rfx(String.raw`mute(?:\s+yourself)?|go\s+mute|(?:turn\s+off|stop)\s+(?:your\s+)?(?:mic|microphone)|stop\s+listening`), local: () => { setTimeout(() => setMuted(true), 60); return 'Muted. Click Unmute when you want me.'; } },
+  { re: rfx(String.raw`google\s+(.{2,80}?)|search\s+(?:google|the\s+web)\s+for\s+(.{2,80}?)`), do: 'google', arg: m => m[1] || m[2], say: () => 'Searching.', voice: false },
+  { re: rfx(String.raw`(?:find|show\s+me|where'?s|where\s+is)\s+(?:the\s+|my\s+)?file\s+(?:called\s+|named\s+)?(.{1,60}?)`), do: 'findfile', arg: m => m[1], say: n => `Found ${n}.` },
+  { re: rfx(String.raw`(?:open\s+)?(?:a\s+)?new\s+tab`), do: 'tab', arg: () => 'new', say: () => '', voice: false },
+  { re: rfx(String.raw`close\s+(?:this\s+|the\s+)?(?:current\s+)?tab`), do: 'tab', arg: () => 'close', say: () => '', voice: false },
+  // one of your Shortcuts: "run Morning" (no such shortcut: Claude gets the line)
+  { re: rfx(String.raw`run\s+(?:the\s+|my\s+)?(.{1,40}?)(?:\s+shortcut)?`), do: 'shortcut', arg: m => m[1], say: n => `Running ${n}.`, voice: false },
+  // a button or menu item in the app you're in: "click Export", "press Save" (Accessibility; nothing by that name: Claude)
+  { re: rfx(String.raw`(?:click|press)\s+(?:on\s+)?(?:the\s+)?(.{1,40}?)(?:\s+(?:button|menu\s+item|menu|tab|link|option))?`), do: 'click', arg: m => m[1], say: n => `Clicked ${n}.`, voice: false },
 ];
+// your Shortcuts' names, so saying just the name runs it ("Lenny, Take a Break")
+let shortcutNames = new Map();
+const scKey = t => t.toLowerCase().replace(/\bshortcut\b/g, '').replace(/[^a-z0-9]/g, '');
+function loadShortcuts() {
+  fetch('/api/shortcuts', { method: 'POST', body: '{}' }).then(r => r.json()).then(r => { shortcutNames = new Map((r.names || []).map(n => [scKey(n), n])); }).catch(() => {});
+}
+loadShortcuts(); setInterval(loadShortcuts, 120000);
+// what he says after a command Apple's model picked (the exact phrases carry their own lines above)
+function sayOf(d, a) {
+  const S = { open: n => `${n} is open.`, quit: n => `Closed ${n}.`, shot: () => 'Got it. It’s on your clipboard.', copylink: () => 'Link copied.',
+    music: () => ({ pause: 'Paused.', play: 'Playing.', next: 'Next.', previous: 'Back one.' })[a] || '',
+    volume: () => a === 'up' ? 'Louder.' : a === 'down' ? 'Quieter.' : `Volume ${a}.`, mute: () => a === 'on' ? 'Sound off.' : 'Sound on.',
+    bright: () => a === 'up' ? 'Brighter.' : 'Dimmer.', dark: () => a === 'on' ? 'Dark mode.' : 'Light mode.' };
+  return { say: S[d] || (() => ''), voice: !((d === 'music' && a !== 'pause') || d === 'lock' || d === 'sleep' || (d === 'mute' && a === 'on')) };
+}
+// worth asking Apple's model? A short plain line that names something an instant command does. Anything else
+// goes straight to Claude, so ordinary talk never waits on it.
+const RF_WORDS = /\b(open|launch|start|pull up|fire up|bring up|quit|close|kill|get rid of|shut down|go to|take me|visit|play|music|resume|pause|stop|hold|song|track|skip|next|previous|volume|loud|louder|quiet|quieter|soft|crank|turn|mute|unmute|sound|bright|brightness|dim|dark|night|light mode|theme|lock|sleep|screenshot|screen|link|url)\b/i;
+// "don't lock the screen", "never close Slack": a no is never a command
+const NEG = /\b(?:don'?t|do not|never|not|didn'?t|can'?t|cannot|won'?t|wouldn'?t|shouldn'?t|disable|without|unless|if)\b/i;
+function intentWorth(text) {
+  const t = text.trim().replace(NAME_LEAD, ''), n = t.split(/\s+/).length;
+  return n >= 2 && n <= 9 && !asking(t) && !/\b(and|then|also|but)\b/i.test(t) && !NEG.test(t) && RF_WORDS.test(t);
+}
+// just his name ("Lenny." / "Hey Lenny"): an instant answer instead of a 3-second trip to Claude
+function bareName(t) {
+  const own = typeof $ === 'function' ? ($('entryName')?.textContent || '').trim().toLowerCase() : '';
+  const k = t.toLowerCase().replace(/[^a-z' ]/g, '').trim().replace(/^(?:hey|ok|okay|yo)\s+/, '');
+  return !!k && (k === own || /^(?:lenny|leela|lenny's|lanny|lenna|leeda)$/.test(k));
+}
+// "what's 18% of 240", "what's 12 times 31": plain arithmetic, nothing but digits and operators reaches the evaluator
+function mathOf(q) {
+  let t = String(q).toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/[?.!]+$/, '').trim()
+    .replace(/(\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+/g, '$1/100*')
+    .replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-').replace(/\b(?:times|x|multiplied\s+by)\b/g, '*')
+    .replace(/\b(?:divided\s+by|over)\b/g, '/').replace(/\s+squared\b/g, '**2').replace(/\bto\s+the\s+power\s+of\b/g, '**');
+  if (!/^[\d\s.+\-*/()]+$/.test(t) || !/\d/.test(t) || !/\d\s*(?:\*\*|[+\-*/])\s*[\d(]/.test(t)) return '';
+  let v; try { v = Function('"use strict"; return (' + t + ')')(); } catch { return ''; }
+  if (typeof v !== 'number' || !isFinite(v)) return '';
+  return `That’s ${+v.toFixed(4) === Math.round(v) ? Math.round(v).toLocaleString() : (+v.toFixed(4)).toLocaleString()}.`;
+}
+// "70 fahrenheit in celsius", "5 miles in km", "how many grams in a pound"
+const UNITS = {
+  m: ['len', 1], meter: ['len', 1], meters: ['len', 1], metre: ['len', 1], km: ['len', 1000], kilometer: ['len', 1000], kilometers: ['len', 1000], cm: ['len', .01], centimeter: ['len', .01], centimeters: ['len', .01], mm: ['len', .001], millimeters: ['len', .001],
+  mile: ['len', 1609.344], miles: ['len', 1609.344], foot: ['len', .3048], feet: ['len', .3048], ft: ['len', .3048], inch: ['len', .0254], inches: ['len', .0254], yard: ['len', .9144], yards: ['len', .9144],
+  g: ['mass', 1], gram: ['mass', 1], grams: ['mass', 1], kg: ['mass', 1000], kilo: ['mass', 1000], kilos: ['mass', 1000], kilogram: ['mass', 1000], kilograms: ['mass', 1000], pound: ['mass', 453.592], pounds: ['mass', 453.592], lb: ['mass', 453.592], lbs: ['mass', 453.592], ounce: ['mass', 28.3495], ounces: ['mass', 28.3495], oz: ['mass', 28.3495],
+  ml: ['vol', 1], milliliter: ['vol', 1], milliliters: ['vol', 1], liter: ['vol', 1000], liters: ['vol', 1000], litre: ['vol', 1000], litres: ['vol', 1000], cup: ['vol', 236.588], cups: ['vol', 236.588], gallon: ['vol', 3785.41], gallons: ['vol', 3785.41], tablespoon: ['vol', 14.787], tablespoons: ['vol', 14.787], teaspoon: ['vol', 4.929], teaspoons: ['vol', 4.929], 'fluid ounce': ['vol', 29.5735], 'fluid ounces': ['vol', 29.5735], quart: ['vol', 946.353], quarts: ['vol', 946.353], pint: ['vol', 473.176], pints: ['vol', 473.176],
+  f: ['temp', 'f'], fahrenheit: ['temp', 'f'], c: ['temp', 'c'], celsius: ['temp', 'c'], centigrade: ['temp', 'c'],
+};
+function convOf(q) {
+  let t = String(q).toLowerCase().replace(/[?.!]+$/, '').replace(/°/g, ' ').replace(/\bdegrees?\s+/g, '').trim(), n, a, b;
+  let m = t.match(/^(-?\d[\d.,]*)\s*([a-z]+(?:\s+ounces?)?)\s+(?:in|to|into)\s+([a-z]+(?:\s+ounces?)?)$/);
+  if (m) [n, a, b] = [parseFloat(m[1].replace(/,/g, '')), m[2], m[3]];
+  else if ((m = t.match(/^([a-z]+(?:\s+ounces?)?)\s+(?:are\s+|is\s+)?in\s+(?:an?\s+|(-?\d[\d.,]*)\s*)([a-z]+(?:\s+ounces?)?)$/))) [n, a, b] = [m[2] ? parseFloat(m[2].replace(/,/g, '')) : 1, m[3], m[1]];
+  else return '';
+  const A = UNITS[a], B = UNITS[b];
+  if (!A || !B || A[0] !== B[0] || !isFinite(n)) return '';
+  const v = A[0] === 'temp' ? (A[1] === B[1] ? n : A[1] === 'f' ? (n - 32) * 5 / 9 : n * 9 / 5 + 32) : n * A[1] / B[1];
+  const r = Math.abs(v) >= 100 ? Math.round(v) : +v.toPrecision(3);
+  return `${n.toLocaleString()} ${a} is ${r.toLocaleString()} ${b}.`;
+}
+// "wake me at 7", "set an alarm for 6:30 am", "remind me at 3 pm to call Sam": he says it then (lost if Lenny quits)
+function alarmAt(h, mm, ap, what) {
+  h = parseInt(h, 10); mm = parseInt(mm || '0', 10);
+  if (!(h >= 0 && h <= 23 && mm >= 0 && mm <= 59)) return '';
+  const pm = /p/i.test(ap || ''), am = /a/i.test(ap || ''), now = new Date();
+  const at = hh => { const d = new Date(now); d.setHours(hh, mm, 0, 0); if (d <= now) d.setDate(d.getDate() + 1); return d; };
+  let when;
+  if (pm || am) when = at(h % 12 + (pm ? 12 : 0));
+  else if (h > 12) when = at(h);
+  else { const x = at(h % 12), y = at(h % 12 + 12); when = x < y ? x : y; }   // no am/pm: whichever comes first
+  const ms = when - now;
+  what = (what || '').replace(/[.!?]+$/, '').replace(/\bmy\b/gi, 'your').replace(/\bI\b/g, 'you');
+  const label = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  timers.push(setTimeout(() => { const t = what ? `Reminder: ${what}.` : `It’s ${label}. Time to get up.`; jot('lenny', t); hush(); speak(t); }, ms));
+  return what ? `OK, at ${label}.` : `Alarm, ${label}${when.getDate() !== now.getDate() ? ' tomorrow' : ''}.`;
+}
 // the line as said, or without the name in front ("Lenny, open Figma" / "Let me open Figma")
 function reflexOf(text) {
+  if (bareName(text)) return { do: undefined, arg: '', local: () => ['I’m here.', 'Yeah?', 'Here.'][Math.floor(Math.random() * 3)] };
   for (const t of [text.trim(), text.trim().replace(NAME_LEAD, '')])
-    for (const r of REFLEXES) { const m = t.match(r.re); if (m) return { do: r.do, arg: r.arg ? r.arg(m).replace(/[.!?,]+$/, '') : '', say: r.say, voice: r.voice, local: r.local && (() => r.local(m)) }; }
+    for (const r of REFLEXES) { const m = t.match(r.re); if (m && r.only && !r.only(m)) continue; if (m) return { do: r.do, arg: r.arg ? r.arg(m).replace(/[.!?,]+$/, '') : '', say: r.say, voice: r.voice, local: r.local && (() => r.local(m)) }; }
+  for (const t of [text.trim(), text.trim().replace(NAME_LEAD, '')]) {
+    const n = shortcutNames.get(scKey(t.replace(/^(?:run\s+)?/i, '')));
+    if (n) return { do: 'shortcut', arg: n, say: x => `Running ${x}.`, voice: false };
+  }
   return null;
 }
 let held = '', heldT = 0;
@@ -2890,7 +3119,8 @@ const asking = t => /\?\s*$/.test(t) ||
 const ACK = /^(ok(ay)?|k|yeah|yep|yup|cool|got it|sure|right|alright|all right|mm+|uh huh|nice|great|perfect|thanks|thank you|okay cool|ok cool)[.!]*$/i;
 const unfinished = t => /(\.\.\.|…|,|-|—)\s*$/.test(t) ||   // Mac dictation drops the final period, so a missing one means nothing
   /\b(and|or|but|so|for|to|the|a|an|of|with|about|like|because|that|um|uh|uhm|er|if|then|my|your|is|are|can|could|would)[.!?]?\s*$/i.test(t);
-function sendHeld() { const t = held; held = ''; clearTimeout(heldT); if (t) ask(t); }
+// the held line as a whole: "Lenny" + "open Figma" is still an instant command; "Lenny" alone gets an instant hello
+function sendHeld() { const t = held; held = ''; clearTimeout(heldT); if (!t) return; const rf = reflexOf(t); if (rf) return runReflex(rf, t, true); ask(t); }
 // the Mac app moves the window when you press and drag anywhere; tell it where our own controls are (and when the
 // menu is open) so presses there reach the page instead of moving the window
 function tellApp() {
@@ -3010,13 +3240,24 @@ async function openEars() {
     positiveSpeechThreshold: prefs.sens, negativeSpeechThreshold: prefs.sens - .15,
     redemptionMs: 700, minSpeechMs: 250, preSpeechPadMs: 300,   // 700ms: 550 split real sentences at a mid-sentence pause
     onSpeechRealStart: () => { if (speaking) dip(true); },
-    onSpeechStart: () => { etrace('speech started'); hearing = true; lastHeard = Date.now(); live.start(); },
+    onSpeechStart: () => { etrace('speech started'); hearing = true; heardFromWaking = !!wakingSince; lastHeard = Date.now(); live.start(); },
     onVADMisfire: () => { etrace('too short, dropped'); hearing = false; live.cancel(); dip(false); },
     onFrameProcessed: (probs, frame) => live.frame(frame),
     onSpeechEnd: audio => { etrace(`speech ended, ${(audio.length / 16000).toFixed(1)}s`); hearing = false; lastHeard = Date.now(); tm = { end: lastHeard }; live.end(audio); },
   });
   if (my !== earsGen || muted || paused) { e.destroy(); micRaw?.getTracks().forEach(t => t.stop()); micRaw = null; return; }
   ears = e; ears.start(); plog('ears on');
+  if (wakingSince) setTimeout(() => waking(false), WARM_MS);   // the speech engine garbles the first seconds: wait them out
+}
+// ---------- waking: a dim screen and a loader from opening (or the Mac waking) until his ears work properly.
+// Mac speech mishears the first few seconds after the mic opens ("Money" for "Lenny"), so he doesn't pretend to listen yet.
+var WARM_MS = 300, wakingSince = Date.now(), heardFromWaking = false;   // waking from the first frame   // var: openEars can run before this line does
+setTimeout(() => { if (wakingSince) waking(false); }, 14000);   // never stuck glitching (mic muted at start, no permission)
+function waking(on) {
+  wakingSince = on ? Date.now() : 0;
+  document.body.classList.toggle('waking', on);
+  if (!on) { plog('awake: listening'); document.getElementById('loading')?.remove(); }
+  else setTimeout(() => { if (wakingSince && Date.now() - wakingSince >= 14000) waking(false); }, 14000);   // never stuck on it
 }
 
 /* ---------------- coming in ----------------
@@ -3124,7 +3365,7 @@ function setMuted(on) {
   $('muteBtn').textContent = on ? 'Unmute' : 'Mute mic';
   $('muteBtn').setAttribute('aria-pressed', on); $('muteBtn').setAttribute('aria-label', on ? 'Unmute microphone' : 'Mute microphone');
   $('miniMute').setAttribute('aria-pressed', on); $('miniMute').setAttribute('aria-label', on ? 'Unmute microphone' : 'Mute microphone'); $('miniMute').title = on ? 'Unmute your mic' : 'Mute your mic';
-  if (on) closeEars(); else openEars().catch(e => console.warn(e));
+  if (on) { closeEars(); if (wakingSince) waking(false); } else { waking(true); openEars().catch(e => console.warn(e)); }   // every time the mic reopens it needs its warm-up
 }
 /* ---------- hide: in the app the window shrinks to a badge; in a browser only the picture stays ---------- */
 function setHidden(on) {

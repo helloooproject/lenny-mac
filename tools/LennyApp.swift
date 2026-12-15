@@ -341,6 +341,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
             p.currentDirectoryURL = URL(fileURLWithPath: root)
             var env = ProcessInfo.processInfo.environment
             env["PORT"] = port
+            env["LENNY_HANDS"] = Bundle.main.bundlePath + "/Contents/MacOS/lenny-hands"   // clicking by name, Apple's model
             env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")   // ffmpeg, claude
             p.environment = env
             p.standardOutput = FileHandle.nullDevice

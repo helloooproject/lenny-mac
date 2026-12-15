@@ -16,6 +16,10 @@ case "$VERSION" in *[!0-9.]*|"") echo "VERSION must look like 1.2.3"; exit 1;; e
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -target "$(uname -m)-apple-macos12.0" -o "$APP/Contents/MacOS/Lenny" tools/LennyApp.swift -framework Cocoa -framework WebKit
+# his hands: clicking buttons by name, and Apple's on-device model for loosely worded commands. Optional: without it
+# (an old Xcode), the exact phrases still work
+swiftc -O -target "$(uname -m)-apple-macos12.0" -o "$APP/Contents/MacOS/lenny-hands" tools/LennyHands.swift -framework Cocoa 2>/dev/null \
+  || echo "Note: skipped lenny-hands (needs a newer Xcode); clicking by name and loose wording are off"
 
 # icon from the favicon (sips + iconutil ship with macOS)
 SET="$(mktemp -d)/Lenny.iconset"; mkdir -p "$SET"
@@ -40,6 +44,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSContactsUsageDescription</key><string>Lenny looks up who you want to email or text.</string>
   <key>NSMicrophoneUsageDescription</key><string>Lenny listens so he can answer you.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>LennyRoot</key><string>$XML_ROOT</string>
@@ -49,5 +54,6 @@ PLIST
 
 # a Developer ID (if you have one) keeps the mic permission across rebuilds; otherwise ad-hoc
 IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | grep "Developer ID Application" | head -1 | awk '{print $2}')
+[ -f "$APP/Contents/MacOS/lenny-hands" ] && codesign --force --sign "${IDENTITY:--}" "$APP/Contents/MacOS/lenny-hands" >/dev/null
 codesign --force --sign "${IDENTITY:--}" "$APP" >/dev/null
 echo "Built $APP"
