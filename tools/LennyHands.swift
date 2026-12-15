@@ -1,15 +1,18 @@
 // lenny-hands: the Mac side of Lenny's instant commands that need more than a shell line.
 //   lenny-hands click "Export"   press the button or menu item with that name in the app in front (Accessibility)
-//   lenny-hands contact "Jesse" people in your Contacts by name, with their emails and phone numbers (asks once)
+//   lenny-hands contact "Sam" people in your Contacts by name, with their emails and phone numbers (asks once)
 //   lenny-hands media play|next|previous   the Mac's media keys: whatever is playing (YouTube in a browser too)
 //   lenny-hands keys cmd+z [App Name]    a keystroke into the app you're in (or that app, opened first)
 //   lenny-hands window [App Name]        the id of that app's front window (for a one-window screenshot)
+//   lenny-hands events                   what's left on your calendar today (asks once)
+//   lenny-hands remind TITLE [SECONDS]   a reminder in Reminders, due that many seconds from now (asks once)
 //   lenny-hands intent           one JSON line in ({"text": ...}), one out: Apple's on-device model picks an instant
 //                                command for a loosely worded line, or "none". Stays running so the model stays warm.
 // Built next to Lenny in Lenny.app by tools/build-app.sh. Prints JSON; never needs a key or the network.
 import Cocoa
 import ApplicationServices
 import Contacts
+import EventKit
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -208,6 +211,53 @@ func window(_ appName: String) {
     out(["ok": true, "id": id, "app": app.localizedName ?? ""])
 }
 
+// MARK: calendar and reminders (EventKit)
+
+let store = EKEventStore()
+
+func access(_ type: EKEntityType) -> Bool {
+    let st = EKEventStore.authorizationStatus(for: type)
+    if #available(macOS 14.0, *) {
+        if st == .fullAccess || (type == .reminder && st == .writeOnly) { return true }
+    } else if st == .authorized { return true }
+    guard st == .notDetermined else { return false }
+    let sem = DispatchSemaphore(value: 0)
+    var ok = false
+    if #available(macOS 14.0, *) {
+        let done: (Bool, Error?) -> Void = { g, _ in ok = g; sem.signal() }
+        if type == .event { store.requestFullAccessToEvents(completion: done) } else { store.requestFullAccessToReminders(completion: done) }
+    } else {
+        store.requestAccess(to: type) { g, _ in ok = g; sem.signal() }
+    }
+    _ = sem.wait(timeout: .now() + 120)
+    return ok
+}
+
+func events() {
+    guard access(.event) else { return out(["ok": false, "error": "calendar"]) }
+    let now = Date(), end = Calendar.current.startOfDay(for: now).addingTimeInterval(86400)
+    let list = store.events(matching: store.predicateForEvents(withStart: now, end: end, calendars: nil))
+        .filter { !$0.isAllDay && $0.endDate > now }
+        .sorted { $0.startDate < $1.startDate }
+        .prefix(4)
+        .map { ["title": $0.title ?? "", "start": $0.startDate.timeIntervalSince1970, "now": $0.startDate <= now] as [String: Any] }
+    out(["ok": true, "events": Array(list)])
+}
+
+func remind(_ title: String, _ secs: Double?) {
+    guard !title.isEmpty else { return out(["ok": false, "error": "no title"]) }
+    guard access(.reminder) else { return out(["ok": false, "error": "reminders"]) }
+    let r = EKReminder(eventStore: store)
+    r.title = title
+    r.calendar = store.defaultCalendarForNewReminders()
+    if let secs, secs > 0 {
+        let at = Date().addingTimeInterval(secs)
+        r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
+        r.addAlarm(EKAlarm(absoluteDate: at))
+    }
+    do { try store.save(r, commit: true); out(["ok": true]) } catch { out(["ok": false, "error": error.localizedDescription]) }
+}
+
 // MARK: contact
 
 func contact(_ q: String) {
@@ -223,7 +273,7 @@ func contact(_ q: String) {
     let keys = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactNicknameKey, CNContactOrganizationNameKey,
                 CNContactEmailAddressesKey, CNContactPhoneNumbersKey] as [CNKeyDescriptor]
     var found = (try? store.unifiedContacts(matching: CNContact.predicateForContacts(matchingName: q), keysToFetch: keys)) ?? []
-    // speech spells names its own way ("Jessie" for Jesse, "Kelsey" for Kelsi): the closest-sounding names join the
+    // speech spells names its own way ("Shawn" for Sean, "Katie" for Kati): the closest-sounding names join the
     // exact ones, and if that's more than one person Lenny asks which
     do {
         let want = q.split(separator: " ").map { sound(String($0)) }
@@ -332,6 +382,8 @@ case "contact": contact(args.dropFirst(2).joined(separator: " "))
 case "media": media(args.count > 2 ? args[2] : "")
 case "keys": keys(args.count > 2 ? args[2] : "", args.dropFirst(3).joined(separator: " "))
 case "window": window(args.dropFirst(2).joined(separator: " "))
+case "events": events()
+case "remind": remind(args.count > 2 ? args[2] : "", args.count > 3 ? Double(args[3]) : nil)
 case "intent":
     #if canImport(FoundationModels)
     if #available(macOS 26.0, *) {

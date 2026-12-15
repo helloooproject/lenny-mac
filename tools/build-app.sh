@@ -45,6 +45,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSContactsUsageDescription</key><string>Lenny looks up who you want to email or text.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Lenny tells you what's next on your calendar.</string>
+  <key>NSCalendarsUsageDescription</key><string>Lenny tells you what's next on your calendar.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Lenny puts your reminders in Reminders so they stick.</string>
+  <key>NSRemindersUsageDescription</key><string>Lenny puts your reminders in Reminders so they stick.</string>
   <key>NSMicrophoneUsageDescription</key><string>Lenny listens so he can answer you.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>LennyRoot</key><string>$XML_ROOT</string>

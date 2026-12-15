@@ -2877,7 +2877,7 @@ function whoFlow(name, need, then) {
     });
   });
 }
-// "draft an email (to Jesse)": a new message in Mail right away, then who, then what it says. Sent only on "send it".
+// "draft an email (to Sam)": a new message in Mail right away, then who, then what it says. Sent only on "send it".
 function emailFlow(to) {
   hands('mailnew').then(m => {
     if (!m.ok) return sayLine('Mail didn’t open.');
@@ -2893,11 +2893,11 @@ function emailFlow(to) {
     to ? who(to) : askBack('Who’s it to?', who);
   });
 }
-// "call Jesse": FaceTime audio to them (FaceTime shows its own Call button before it dials)
+// "call Sam": FaceTime audio to them (FaceTime shows its own Call button before it dials)
 function callFlow(to) {
   whoFlow(to, ['phones', 'emails'], p => hands('call', p.addr).then(r => sayLine(r.ok ? `Calling ${p.name}.` : 'FaceTime didn’t open.')));
 }
-// "text Jesse": their conversation opens, you say the words, he reads them back, and sends only on yes
+// "text Sam": their conversation opens, you say the words, he reads them back, and sends only on yes
 function textFlow(to) {
   const who = n => whoFlow(n, ['phones', 'emails'], p => {
     hands('textopen', p.addr);
@@ -2914,10 +2914,11 @@ function runReflex(rf, text, shown) {
   jot('you', text); hush(); plog(`reflex ${rf.do} ${rf.arg}: ${text}`);
   if (rf.local) { const t = rf.local(); if (t === true) return; if (t) { jot('lenny', t); speak(t); return; } return ask(text); }
   fetch('/api/reflex', { method: 'POST', body: JSON.stringify({ do: rf.do, arg: rf.arg }) }).then(r => r.json()).then(r => {
+    if (r.error === 'calendar' || r.error === 'reminders') return sayLine(`Let me into ${r.error === 'calendar' ? 'Calendars' : 'Reminders'} in Privacy & Security, then ask again.`);
     if (r.error === 'accessibility') { const t = 'Switch me on in Accessibility, then ask again.'; jot('lenny', t); speak(t); return; }
     if (!r.ok && r.say) return sayLine(r.say);
     if (!r.ok) { plog(`reflex failed (${r.error || 'no'}), to Claude: ${text}`); return ask(text); }
-    const t = rf.say(r.name || rf.arg);
+    const t = rf.say(r.name || rf.arg, r);
     if (t) { jot('lenny', t); if (rf.voice !== false) speak(t); else sub(t, { hint: true, hold: 2500 }); }
   }).catch(() => ask(text));
 }
@@ -2929,6 +2930,21 @@ const RF_N = String.raw`(\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nin
 const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, 'forty five': 45, 'forty-five': 45, sixty: 60 };
 const timers = [];
 // "timer 10 minutes" / "remind me in 20 minutes to call Sam": he says it when it's time (lost if Lenny quits)
+// the same reminder in the Reminders app, so it's still there if Lenny quits (and on your phone)
+function toReminders(what, secs) {
+  what = what.replace(/^./, c => c.toUpperCase());
+  fetch('/api/reflex', { method: 'POST', body: JSON.stringify({ do: 'remind', arg: JSON.stringify({ what, secs }) }) })
+    .then(r => r.json()).then(r => { if (!r.ok) plog('reminders: ' + (r.error || 'no')); }).catch(() => {});
+}
+// "what's next on my calendar": the next few things today, said the way you'd say them
+function sayEvents(r) {
+  const ev = (r && r.events) || [];
+  if (!ev.length) return 'Nothing else on your calendar today.';
+  const at = e => new Date(e.start * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(':00', '');
+  const [a, ...rest] = ev;
+  const first = a.now ? `${a.title}, happening now` : `${a.title} at ${at(a)}`;
+  return rest.length ? `${first}. Then ${rest.map(e => `${e.title} at ${at(e)}`).join(', ')}.` : `${first}.`;
+}
 function timerSet(n, unit, what) {
   const k = String(n).toLowerCase().replace(/\s+/g, ' ');
   const num = /^half/.test(k) ? 0.5 : (NUMW[k] ?? parseInt(k, 10));
@@ -2937,6 +2953,7 @@ function timerSet(n, unit, what) {
   if (!(secs > 0) || secs > 24 * 3600) return '';
   what = (what || '').replace(/[.!?]+$/, '').replace(/\bmy\b/gi, 'your').replace(/\bI\b/g, 'you');
   timers.push(setTimeout(() => { const t = what ? `Reminder: ${what}.` : 'Time’s up.'; jot('lenny', t); hush(); speak(t); }, secs * 1000));
+  if (what) toReminders(what, secs);
   const len = /^half/.test(k) ? 'half an hour' : `${num} ${unit.replace(/^(min|sec|hr)s?$/i, u => ({ min: 'minute', sec: 'second', hr: 'hour' })[u.toLowerCase().replace(/s$/, '')])}${num !== 1 && !/s$/i.test(unit) ? 's' : ''}`.replace(/^1 (\w+)s$/, '1 $1');
   return what ? `OK, in ${len}.` : `Timer, ${len}.`;
 }
@@ -2968,6 +2985,17 @@ const REFLEXES = [
   { re: rfx(String.raw`remind\s+me\s+in\s+` + RF_N + String.raw`\s+(?:to\s+|that\s+|about\s+)?(.{1,80}?)|in\s+` + RF_N + String.raw`\s+remind\s+me\s+(?:to\s+|that\s+|about\s+)?(.{1,80}?)`), local: m => timerSet(m[1] || m[4], m[2] || m[5], m[3] || m[6]) },
   { re: rfx(String.raw`(?:(?:turn\s+on|switch\s+to|go\s+to|use)\s+)?dark\s+mode(?:\s+on)?`), do: 'dark', arg: () => 'on', say: () => 'Dark mode.' },
   { re: rfx(String.raw`(?:(?:turn\s+on|switch\s+to|go\s+to|use)\s+)?light\s+mode(?:\s+on)?|(?:turn\s+off)\s+dark\s+mode|dark\s+mode\s+off`), do: 'dark', arg: () => 'off', say: () => 'Light mode.' },
+  // ---- play: YouTube's first video, a song in Music (else Spotify's search, else YouTube) ----
+  { re: rfx(String.raw`play\s+(?:the\s+)?first\s+(?:one|video|result)`), do: 'ytplay', arg: () => '', say: () => '', voice: false },
+  { re: rfx(String.raw`(?:play|put\s+on|watch)\s+(.{2,80}?)\s+on\s+(?:youtube|you\s+tube)|youtube\s+(.{2,80}?)`), do: 'ytplay', arg: m => m[1] || m[2], say: () => '', voice: false },
+  { re: rfx(String.raw`(?:play|put\s+on)\s+(.{2,80}?)\s+on\s+spotify`), do: 'song', arg: m => 'spotify:' + m[1], say: (n, r) => 'It’s up in Spotify.', voice: false },
+  { re: rfx(String.raw`(?:play|put\s+on)\s+(?:me\s+)?(?:some\s+)?(?!(?:it|that|this|music|the\s+music|some\s+music|the\s+song|a\s+song|the\s+(?:next|previous|last)\b|next|previous|video|the\s+video|youtube|with|a\s+game|games?|along|around|nice|fair|dumb|dead|back|again|something|anything|me)\b)(.{2,80}?)`),
+    do: 'song', arg: m => m[1], say: (n, r) => r && r.where === 'music' ? `Playing ${n}.` : r && r.where === 'spotify' ? 'It’s up in Spotify.' : '', voice: false },
+  // ---- time, date, calendar ----
+  { re: rfx(String.raw`what(?:'?s|\s+is)\s+the\s+time|what\s+time\s+is\s+it|(?:what'?s\s+)?the\s+time`), local: () => `It’s ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` },
+  { re: rfx(String.raw`what(?:'?s|\s+is)\s+(?:the\s+date|today'?s\s+date|the\s+date\s+today)|what\s+day\s+is\s+it(?:\s+today)?|what'?s\s+today`), local: () => `It’s ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}.` },
+  { re: rfx(String.raw`what(?:'?s|\s+is)\s+(?:next\s+)?on\s+my\s+(?:calendar|schedule)(?:\s+today)?|what(?:'?s|\s+is)\s+(?:my\s+)?next\s+(?:meeting|thing|event)|what\s+do\s+i\s+have\s+(?:today|next|coming\s+up|later)|(?:do\s+i\s+have\s+)?any\s+meetings(?:\s+today)?|do\s+i\s+have\s+(?:any(?:thing)?\s+)?(?:meetings?|anything)(?:\s+today)?`),
+    do: 'events', say: (n, r) => sayEvents(r) },
   // ---- your Mac by voice, no Claude (keystrokes go to the app you're in) ----
   { re: rfx(String.raw`minimi[sz]e(?:\s+(?:this|the|that|it))?(?:\s+window)?`), do: 'keys', arg: () => JSON.stringify({ combo: 'cmd+m' }), say: () => 'Minimized.', voice: false },
   { re: rfx(String.raw`(?:make\s+(?:it|this|the\s+window)\s+|go\s+|enter\s+|exit\s+|leave\s+)?full\s*screen`), do: 'keys', arg: () => JSON.stringify({ combo: 'ctrl+cmd+f' }), say: () => 'Full screen.', voice: false },
@@ -3096,6 +3124,7 @@ function alarmAt(h, mm, ap, what) {
   what = (what || '').replace(/[.!?]+$/, '').replace(/\bmy\b/gi, 'your').replace(/\bI\b/g, 'you');
   const label = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   timers.push(setTimeout(() => { const t = what ? `Reminder: ${what}.` : `It’s ${label}. Time to get up.`; jot('lenny', t); hush(); speak(t); }, ms));
+  if (what) toReminders(what, Math.round(ms / 1000));
   return what ? `OK, at ${label}.` : `Alarm, ${label}${when.getDate() !== now.getDate() ? ' tomorrow' : ''}.`;
 }
 // the line as said, or without the name in front ("Lenny, open Figma" / "Let me open Figma")

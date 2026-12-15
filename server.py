@@ -751,6 +751,98 @@ def reflex(do, arg):
             tpl = SEARCH.get(site) or SEARCH["google"]
             r = subprocess.run(["open", tpl.format(urllib.parse.quote(q))], capture_output=True, text=True, timeout=10)
             return {"ok": r.returncode == 0, "name": site.capitalize() if site in SEARCH else "Google"}
+        elif (
+            do == "ytplay"
+        ):  # "play lofi beats on YouTube" / "play the first one" on a results page: straight to the first video
+            q = (arg or "").strip()
+            b = _front_browser()
+            if not q and b:  # the YouTube search you're looking at
+                tab = "URL of front document" if b == "Safari" else "URL of active tab of front window"
+                u = urllib.parse.urlparse(_osa(f'tell application "{b}" to return {tab}').stdout.strip())
+                if (u.hostname or "").endswith("youtube.com") and u.path == "/results":
+                    q = urllib.parse.parse_qs(u.query).get("search_query", [""])[0]
+            if not q:
+                return {"ok": False, "error": "nothing to play"}
+            url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(q)
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en"})
+                html = urllib.request.urlopen(req, timeout=6).read().decode("utf-8", "replace")
+                vid = re.search(r'"videoRenderer":\{"videoId":"([\w-]{11})"', html)
+                if vid:
+                    url = f"https://www.youtube.com/watch?v={vid.group(1)}"
+            except Exception as e:
+                print("ytplay: no first video, opening the search:", e, flush=True)
+            if b and "watch" in url:  # same tab you're on, not a pile of new ones
+                set_url = (
+                    "set URL of front document to " if b == "Safari" else "set URL of active tab of front window to "
+                )
+                r = subprocess.run(
+                    [
+                        "osascript",
+                        "-e",
+                        "on run argv",
+                        "-e",
+                        f'tell application "{b}" to {set_url}(item 1 of argv)',
+                        "-e",
+                        "end run",
+                        url,
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                if r.returncode == 0:
+                    return {"ok": True, "name": "watch" in url}
+            r = subprocess.run(["open", url], capture_output=True, text=True, timeout=10)
+            return {"ok": r.returncode == 0, "name": "watch" in url}
+        elif do == "song":  # "play Blue in Green": your Music library first, else Spotify's search, else YouTube
+            q = (arg or "").strip()
+            if q.startswith("spotify:"):  # "on Spotify": straight to its search
+                subprocess.run(["open", "spotify:search:" + urllib.parse.quote(q[8:])], timeout=10)
+                return {"ok": True, "name": q[8:], "where": "spotify"}
+            if not q:
+                return {"ok": False}
+            r = subprocess.run(
+                [
+                    "osascript",
+                    "-e",
+                    "on run argv",
+                    "-e",
+                    "set q to item 1 of argv",
+                    "-e",
+                    'if not (exists application "Music") then return ""',
+                    "-e",
+                    'tell application "Music"',
+                    "-e",
+                    "set hits to (every track of library playlist 1 whose name contains q or artist contains q or album contains q)",
+                    "-e",
+                    'if hits is {} then return ""',
+                    "-e",
+                    "play item 1 of hits",
+                    "-e",
+                    'return (name of item 1 of hits) & " by " & (artist of item 1 of hits)',
+                    "-e",
+                    "end tell",
+                    "-e",
+                    "end run",
+                    q,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            if r.stdout.strip():
+                return {"ok": True, "name": r.stdout.strip(), "where": "music"}
+            if os.path.isdir("/Applications/Spotify.app"):
+                subprocess.run(["open", "spotify:search:" + urllib.parse.quote(q)], timeout=10)
+                return {"ok": True, "name": q, "where": "spotify"}
+            return reflex("ytplay", q) | {"where": "youtube"}
+        elif do == "events":
+            return _hands("events", timeout=130)
+        elif do == "remind":  # into Reminders, so it outlives Lenny
+            a = json.loads(arg or "{}")
+            secs = a.get("secs")
+            return _hands("remind", a.get("what", ""), *([str(int(secs))] if secs else []), timeout=130)
         elif do == "wifi":
             ports = subprocess.run(
                 ["networksetup", "-listallhardwareports"], capture_output=True, text=True, timeout=10
@@ -782,7 +874,11 @@ def reflex(do, arg):
                 None,
             )
             if not pick:
-                return {"ok": False, "error": "no dnd shortcut", "say": "Make a Shortcut called Do Not Disturb with the Set Focus action, and I'll run it."}
+                return {
+                    "ok": False,
+                    "error": "no dnd shortcut",
+                    "say": "Make a Shortcut called Do Not Disturb with the Set Focus action, and I'll run it.",
+                }
             subprocess.Popen(["shortcuts", "run", pick], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return {"ok": True, "name": pick}
         elif do == "playing":  # what's on in Spotify or Music
