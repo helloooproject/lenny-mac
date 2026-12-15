@@ -34,6 +34,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -78,6 +79,116 @@ _approvals_lock = threading.Lock()
 APPROVE_WAIT = 600  # seconds before an unanswered request counts as "not allowed"
 # what Claude Code must ask about first (anything else runs without asking, as before)
 ASK_FIRST = ["Bash(rm:*)"]  # git push runs without asking, like Claude Code in Terminal; prod deploys he asks out loud
+
+
+def spotify_web(q):
+    """Spotify in the browser: its search for q in your Spotify tab (or a new one), then play on the top result.
+    The click needs Chrome's View > Developer > Allow JavaScript from Apple Events; without it the search is up."""
+    url = "https://open.spotify.com/search/" + urllib.parse.quote(q)
+    b = _front_browser() or ""
+    if b and b != "Safari":
+        r = subprocess.run(
+            [
+                "osascript",
+                "-e",
+                "on run argv",
+                "-e",
+                f'tell application "{b}"',
+                "-e",
+                "repeat with w in windows",
+                "-e",
+                "repeat with i from 1 to (count of tabs of w)",
+                "-e",
+                'if URL of tab i of w contains "open.spotify.com" then',
+                "-e",
+                "set URL of tab i of w to (item 1 of argv)",
+                "-e",
+                "set active tab index of w to i",
+                "-e",
+                "set index of w to 1",
+                "-e",
+                'return "found"',
+                "-e",
+                "end if",
+                "-e",
+                "end repeat",
+                "-e",
+                "end repeat",
+                "-e",
+                "end tell",
+                "-e",
+                'return ""',
+                "-e",
+                "end run",
+                url,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if r.stdout.strip() != "found":
+            subprocess.run(["open", url], timeout=10)
+        js = (
+            "var b=document.querySelector('[data-testid=top-result-card] [data-testid=play-button]')"
+            "||document.querySelector('main [data-testid=play-button]');b&&b.click();String(!!b)"
+        )
+        for _ in range(16):  # the results take a moment to draw
+            time.sleep(0.4)
+            r = subprocess.run(
+                [
+                    "osascript",
+                    "-e",
+                    "on run argv",
+                    "-e",
+                    f'tell application "{b}" to execute active tab of front window javascript (item 1 of argv)',
+                    "-e",
+                    "end run",
+                    js,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if r.stdout.strip() == "true":
+                return {"ok": True, "name": q, "where": "spotify-played"}
+            if r.returncode != 0:  # JavaScript from Apple Events is off: the search is up, they press play
+                break
+        return {"ok": True, "name": q, "where": "spotify"}
+    subprocess.run(["open", url], timeout=10)
+    return {"ok": True, "name": q, "where": "spotify"}
+
+
+def spotify_tab_open():
+    b = _front_browser() or ""
+    if not b or b == "Safari":
+        return False
+    r = _osa(f'tell application "{b}" to return (count of (tabs of windows whose URL contains "open.spotify.com"))')
+    return any(c.isdigit() and c != "0" for c in r.stdout)
+
+
+def temp_cleanup(cmd):
+    """True when every `rm` in this command only deletes its own scratch files in the temp folder (/tmp/x.scpt):
+    cleaning up after itself isn't the deleting we ask about. Globs, `..`, folders outside temp: ask as usual."""
+    tmp = ("/tmp/", "/private/tmp/", "/var/folders/", tempfile.gettempdir().rstrip("/") + "/")
+    seen = False
+    for seg in re.split(r"[;&|\n]+", cmd or ""):
+        try:
+            w = shlex.split(seg)
+        except ValueError:
+            return False
+        if not w or w[0] != "rm":
+            continue
+        seen = True
+        files = [x for x in w[1:] if not x.startswith("-")]
+        if not files or any(
+            not x.startswith(tmp)
+            or ".." in x
+            or re.search(r"[*?\[]", x)
+            or x.rstrip("/") in [t.rstrip("/") for t in tmp]
+            for x in files
+        ):
+            return False
+    return seen
 
 
 def approve_args(key):
@@ -797,9 +908,11 @@ def reflex(do, arg):
             return {"ok": r.returncode == 0, "name": "watch" in url}
         elif do == "song":  # "play Blue in Green": your Music library first, else Spotify's search, else YouTube
             q = (arg or "").strip()
-            if q.startswith("spotify:"):  # "on Spotify": straight to its search
-                subprocess.run(["open", "spotify:search:" + urllib.parse.quote(q[8:])], timeout=10)
-                return {"ok": True, "name": q[8:], "where": "spotify"}
+            if q.startswith("spotify:"):  # "on Spotify": the app's search, or Spotify in your browser (played)
+                if os.path.isdir("/Applications/Spotify.app"):
+                    subprocess.run(["open", "spotify:search:" + urllib.parse.quote(q[8:])], timeout=10)
+                    return {"ok": True, "name": q[8:], "where": "spotify"}
+                return spotify_web(q[8:])
             if not q:
                 return {"ok": False}
             r = subprocess.run(
@@ -836,6 +949,8 @@ def reflex(do, arg):
             if os.path.isdir("/Applications/Spotify.app"):
                 subprocess.run(["open", "spotify:search:" + urllib.parse.quote(q)], timeout=10)
                 return {"ok": True, "name": q, "where": "spotify"}
+            if spotify_tab_open():  # they use Spotify in the browser
+                return spotify_web(q)
             return reflex("ytplay", q) | {"where": "youtube"}
         elif do == "events":
             return _hands("events", timeout=130)
@@ -3229,6 +3344,12 @@ class H(SimpleHTTPRequestHandler):
                     "ev": threading.Event(),
                     "allow": False,
                 }
+                if a["tool"] == "Bash" and temp_cleanup(str(a["input"].get("command") or "")):
+                    with _append(ROOT / "hands.log") as f:
+                        f.write(
+                            f"{time.strftime('%Y-%m-%d %H:%M:%S')}\tapprove\tBash: {str(a['input'].get('command'))[:300]}\t->\tallowed (temp files)\n"
+                        )
+                    return self.send_json({"allow": True})
                 with _approvals_lock:
                     _approvals[a["id"]] = a
                 got = a["ev"].wait(APPROVE_WAIT)

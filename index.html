@@ -2988,9 +2988,9 @@ const REFLEXES = [
   // ---- play: YouTube's first video, a song in Music (else Spotify's search, else YouTube) ----
   { re: rfx(String.raw`play\s+(?:the\s+)?first\s+(?:one|video|result)`), do: 'ytplay', arg: () => '', say: () => '', voice: false },
   { re: rfx(String.raw`(?:play|put\s+on|watch)\s+(.{2,80}?)\s+on\s+(?:youtube|you\s+tube)|youtube\s+(.{2,80}?)`), do: 'ytplay', arg: m => m[1] || m[2], say: () => '', voice: false },
-  { re: rfx(String.raw`(?:play|put\s+on)\s+(.{2,80}?)\s+on\s+spotify`), do: 'song', arg: m => 'spotify:' + m[1], say: (n, r) => 'It’s up in Spotify.', voice: false },
+  { re: rfx(String.raw`(?:play|put\s+on)\s+(.{2,80}?)\s+on\s+spotify`), do: 'song', arg: m => 'spotify:' + m[1], say: (n, r) => r && r.where === 'spotify-played' ? '' : 'It’s up in Spotify. Press play.', voice: false },
   { re: rfx(String.raw`(?:play|put\s+on)\s+(?:me\s+)?(?:some\s+)?(?!(?:it|that|this|music|the\s+music|some\s+music|the\s+song|a\s+song|the\s+(?:next|previous|last)\b|next|previous|video|the\s+video|youtube|with|a\s+game|games?|along|around|nice|fair|dumb|dead|back|again|something|anything|me)\b)(.{2,80}?)`),
-    do: 'song', arg: m => m[1], say: (n, r) => r && r.where === 'music' ? `Playing ${n}.` : r && r.where === 'spotify' ? 'It’s up in Spotify.' : '', voice: false },
+    do: 'song', arg: m => m[1], say: (n, r) => r && r.where === 'music' ? `Playing ${n}.` : r && r.where === 'spotify' ? 'It’s up in Spotify. Press play.' : '', voice: false },
   // ---- time, date, calendar ----
   { re: rfx(String.raw`what(?:'?s|\s+is)\s+the\s+time|what\s+time\s+is\s+it|(?:what'?s\s+)?the\s+time`), local: () => `It’s ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` },
   { re: rfx(String.raw`what(?:'?s|\s+is)\s+(?:the\s+date|today'?s\s+date|the\s+date\s+today)|what\s+day\s+is\s+it(?:\s+today)?|what'?s\s+today`), local: () => `It’s ${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}.` },
