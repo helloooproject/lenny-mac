@@ -112,6 +112,84 @@ def pbcopy(text):
 MAX_BODY = 25 * 1024 * 1024  # the biggest request body accepted (a long recorded clip is ~2 MB)
 
 
+# ---------- reflexes: short plain commands done right here, no Claude (the page decides what matches) ----------
+APP_DIRS = [
+    "/Applications",
+    "/Applications/Utilities",
+    "/System/Applications",
+    "/System/Applications/Utilities",
+    "/System/Library/CoreServices",  # Finder
+    str(_home / "Applications"),
+]
+
+
+def find_app(name):
+    """'figma' -> /Applications/Figma.app; 'chrome' -> Google Chrome.app. None if nothing fits."""
+    want = re.sub(r"[^a-z0-9]", "", name.lower())
+    if len(want) < 2:
+        return None
+    apps = []
+    for d in APP_DIRS:
+        with contextlib.suppress(OSError):
+            apps += [os.path.join(d, f) for f in os.listdir(d) if f.endswith(".app")]
+    key = {a: re.sub(r"[^a-z0-9]", "", os.path.basename(a)[:-4].lower()) for a in apps}
+    exact = [a for a in apps if key[a] == want]
+    if exact:
+        return exact[0]
+    tail = [
+        a for a in apps if len(want) >= 4 and key[a].endswith(want)
+    ]  # "chrome" = Google Chrome, "word" = Microsoft Word
+    return tail[0] if len(tail) == 1 else None
+
+
+def _osa(script):
+    return subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=8)
+
+
+def reflex(do, arg):
+    """One fixed action. {"ok": False} means the page hands the line to Claude instead."""
+    try:
+        if do == "shot":
+            r = subprocess.run(["screencapture", "-c", "-x"], capture_output=True, text=True, timeout=10)
+        elif do in ("open", "quit"):
+            app = find_app(arg)
+            if not app:
+                return {"ok": False, "error": "no such app"}
+            name = os.path.basename(app)[:-4]
+            if do == "open":
+                r = subprocess.run(["open", app], capture_output=True, text=True, timeout=10)
+            else:
+                n = name.replace('"', "")
+                r = _osa(f'if application "{n}" is running then tell application "{n}" to quit')
+            return {"ok": r.returncode == 0, "name": name, "error": (r.stderr or "").strip()[:200]}
+        elif do == "music":
+            cmd = {"play": "play", "pause": "pause", "next": "next track", "previous": "previous track"}.get(arg)
+            if not cmd:
+                return {"ok": False}
+            r = _osa(
+                'if application "Spotify" is running then\n'
+                f'tell application "Spotify" to {cmd}\nelse\ntell application "Music" to {cmd}\nend if'
+            )
+        elif do == "volume":
+            now = "(output volume of (get volume settings))"
+            to = {"up": f"{now} + 12", "down": f"{now} - 12"}.get(arg) or (
+                str(min(100, int(arg))) if arg.isdigit() else ""
+            )
+            if not to:
+                return {"ok": False}
+            r = _osa(f"set volume output volume ({to}) without output muted")
+        elif do == "dark":
+            r = _osa(
+                'tell application "System Events" to tell appearance preferences to set dark mode to '
+                + ("true" if arg == "on" else "false")
+            )
+        else:
+            return {"ok": False}
+        return {"ok": r.returncode == 0, "error": (r.stderr or "").strip()[:200]}
+    except (subprocess.SubprocessError, OSError, ValueError) as e:
+        return {"ok": False, "error": str(e)[:200]}
+
+
 def child_env():
     """The environment for Claude processes: no ElevenLabs key (they don't need it), plus the tool token."""
     e = {k: v for k, v in os.environ.items() if k != "ELEVENLABS_API_KEY"}
@@ -2492,9 +2570,9 @@ class H(SimpleHTTPRequestHandler):
                         if not a["ev"].is_set()
                     ]
                 return self.send_json({"waiting": sorted(waiting, key=lambda x: x["at"]), "copy": dict(_copy) or None})
-            if self.path == "/api/screenshot":  # "take a screenshot": the whole screen to the clipboard, no Claude
-                r = subprocess.run(["screencapture", "-c", "-x"], capture_output=True, text=True, timeout=10)
-                return self.send_json({"ok": r.returncode == 0, "error": (r.stderr or "").strip()[:200]})
+            if self.path == "/api/reflex":  # {do, arg}: an instant command on this Mac, no Claude (see reflex())
+                b = json.loads(raw or b"{}")
+                return self.send_json(reflex(str(b.get("do") or ""), str(b.get("arg") or "")))
             if self.path == "/api/pagelog":  # the window's own errors and mic/voice events -> page.log (for diagnosing)
                 b = json.loads(raw or b"{}")
                 with _append(ROOT / "page.log") as f:

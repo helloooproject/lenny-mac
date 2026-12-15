@@ -2787,13 +2787,16 @@ async function heardText(text) {
   if (!held && ACK.test(text)) { you(text); dip(false); return; }   // "OK", "yeah", "thanks": nothing to answer
   // "say that again": the same audio again, no new answer (free, and with ElevenLabs no new credits: his last line is cached)
   if (!held && !introSpeaking && lastReply && REPEAT.test(text)) { you(text); jot('you', text); hush(); speak(lastReply); repeatAt = Date.now(); return; }
-  // "take a screenshot (to my clipboard)": instant, on this Mac, no Claude. The name in front is dropped first.
-  if (!held && (SHOT.test(text) || SHOT.test(text.replace(NAME_LEAD, '')))) {
-    you(text); jot('you', text); hush(); plog('screenshot (instant): ' + text);
-    fetch('/api/screenshot', { method: 'POST', body: '{}' }).then(r => r.json()).then(r => {
-      const t = r.ok ? 'Got it. It’s on your clipboard.' : 'I couldn’t take it. Lenny needs Screen Recording in System Settings.';
-      jot('lenny', t); speak(t); if (!r.ok) plog('screenshot failed: ' + r.error);
-    }).catch(() => {});
+  // instant commands (screenshot, open/quit an app, music, volume, dark mode): done on this Mac, no Claude.
+  // Only a short plain line matches; if the Mac can't do it (no such app…) the line goes to Claude as usual.
+  const rf = !held && reflexOf(text);
+  if (rf) {
+    you(text); jot('you', text); hush(); plog(`reflex ${rf.do} ${rf.arg}: ${text}`);
+    fetch('/api/reflex', { method: 'POST', body: JSON.stringify(rf) }).then(r => r.json()).then(r => {
+      if (!r.ok) { plog(`reflex failed (${r.error || 'no'}), to Claude: ${text}`); return ask(text); }
+      const t = rf.say(r.name || rf.arg);
+      if (t) { jot('lenny', t); if (rf.voice !== false) speak(t); }
+    }).catch(() => ask(text));
     return;
   }
   wake(); you(text); introSpeaking ? dip(false) : hush();   // the first hello plays on: what you said waits for its end
@@ -2808,7 +2811,29 @@ async function heardText(text) {
   tick();
 }
 const NAME_LEAD = /^\W*(?:(?:hey|ok(?:ay)?)[,.!]?\s+)?(?:let me|[a-z']+)[,.!]?\s+/i;   // "Lenny, " / "Let me " / "Hey Leela, "
-const SHOT = /^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:take|grab|get|snap)\s+(?:me\s+)?a\s+screen\s?shot(?:\s+(?:and\s+)?(?:paste|put|copy|save)\s+it)?(?:\s+(?:to|on|in|into)\s+(?:my|the)\s+clipboard)?(?:\s+please)?[.!?]*$/i;
+const RF_ASK = String.raw`(?:please\s+)?(?:(?:can|could|would) you\s+)?`, RF_END = String.raw`(?:\s+(?:please|now|for me))?[.!?]*$`;
+const RF_APP = String.raw`(?!(?:the|my|a|an|this|that|it|up|all|everything|some|new)\b)([a-z0-9][\w'.-]*(?:\s+[\w'.-]+){0,2})`;
+const rfx = (body) => new RegExp('^' + RF_ASK + '(?:' + body + ')' + RF_END, 'i');
+const REFLEXES = [
+  { re: rfx(String.raw`(?:take|grab|get|snap)\s+(?:me\s+)?a\s+screen\s?shot(?:\s+(?:and\s+)?(?:paste|put|copy|save)\s+it)?(?:\s+(?:to|on|in|into)\s+(?:my|the)\s+clipboard)?`), do: 'shot', say: () => 'Got it. It’s on your clipboard.' },
+  { re: rfx(String.raw`(?:open|launch)(?:\s+up)?\s+` + RF_APP), do: 'open', arg: m => m[1], say: n => `${n} is open.` },
+  { re: rfx(String.raw`(?:quit|close)\s+` + RF_APP), do: 'quit', arg: m => m[1], say: n => `Closed ${n}.` },
+  { re: rfx(String.raw`(?:pause|stop)(?:\s+(?:the\s+)?(?:music|song|track))?|pause\s+it`), do: 'music', arg: () => 'pause', say: () => 'Paused.' },
+  { re: rfx(String.raw`(?:play|resume|unpause)(?:\s+(?:the\s+)?(?:music|song))?|play\s+it`), do: 'music', arg: () => 'play', say: () => 'Playing.', voice: false },
+  { re: rfx(String.raw`(?:next|skip)(?:\s+(?:this\s+|the\s+)?(?:song|track|one))?|skip\s+it|next\s+song`), do: 'music', arg: () => 'next', say: () => 'Next.', voice: false },
+  { re: rfx(String.raw`(?:previous|last)\s+(?:song|track)|previous|go\s+back\s+a\s+(?:song|track)`), do: 'music', arg: () => 'previous', say: () => 'Back one.', voice: false },
+  { re: rfx(String.raw`(?:turn\s+(?:the\s+)?volume\s+up|volume\s+up|turn\s+(?:it|the\s+music)\s+up|louder)`), do: 'volume', arg: () => 'up', say: () => 'Louder.' },
+  { re: rfx(String.raw`(?:turn\s+(?:the\s+)?volume\s+down|volume\s+down|turn\s+(?:it|the\s+music)\s+down|quieter|softer)`), do: 'volume', arg: () => 'down', say: () => 'Quieter.' },
+  { re: rfx(String.raw`(?:set\s+(?:the\s+)?)?volume\s+(?:to\s+)?(\d{1,3})(?:\s*(?:%|percent))?`), do: 'volume', arg: m => m[1], say: n => `Volume ${n}.` },
+  { re: rfx(String.raw`(?:(?:turn\s+on|switch\s+to|go\s+to|use)\s+)?dark\s+mode(?:\s+on)?`), do: 'dark', arg: () => 'on', say: () => 'Dark mode.' },
+  { re: rfx(String.raw`(?:(?:turn\s+on|switch\s+to|go\s+to|use)\s+)?light\s+mode(?:\s+on)?|(?:turn\s+off)\s+dark\s+mode|dark\s+mode\s+off`), do: 'dark', arg: () => 'off', say: () => 'Light mode.' },
+];
+// the line as said, or without the name in front ("Lenny, open Figma" / "Let me open Figma")
+function reflexOf(text) {
+  for (const t of [text.trim(), text.trim().replace(NAME_LEAD, '')])
+    for (const r of REFLEXES) { const m = t.match(r.re); if (m) return { do: r.do, arg: r.arg ? r.arg(m).replace(/[.!?,]+$/, '') : '', say: r.say, voice: r.voice }; }
+  return null;
+}
 let held = '', heldT = 0;
 const HOLD_MS = 2200;
 const SETTLE_MS = 1300;   // back to 1300 (12-11): 1000 split 'draft a post… unless you think otherwise' into separate messages
@@ -3073,6 +3098,15 @@ $('muteBtn').onclick = () => setMuted(!muted);
 $('miniMute').addEventListener('click', e => { e.stopPropagation(); setMuted(!muted); });
 // the app's Mute Mic menu item and the badge's right-click menu (the badge can't take keys, so M doesn't reach it)
 window.__mute = () => setMuted(!muted); window.__isMuted = () => muted;
+// the Mac went to sleep or locked: he sleeps too (mic off, grey, quiet). Waking / unlocking brings his ears back,
+// unless you had muted him yourself before it slept.
+let macAsleep = false, sleepMuted = false;
+window.__macSleep = on => {
+  if (on === macAsleep) return;
+  macAsleep = on; plog(on ? 'mac asleep: Lenny sleeps' : 'mac awake: Lenny wakes');
+  if (on) { hush(); sleepMuted = !muted; if (!muted) setMuted(true); }
+  else { if (sleepMuted && muted) setMuted(false); sleepMuted = false; }
+};
 // tell the app when a text field has focus, so its M-to-mute key leaves typing alone
 if (APP) for (const [ev, on] of [['focusin', true], ['focusout', false]]) addEventListener(ev, e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) APP.postMessage({ typing: on }); });
 addEventListener('keydown', e => { if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); setMuted(!muted); } });   // handled, so macOS doesn't play its error beep

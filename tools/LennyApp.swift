@@ -30,6 +30,16 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
 
     func applicationDidFinishLaunching(_ n: Notification) {
         buildMenu()
+        // the Mac sleeps or locks -> Lenny sleeps too (mic off, quiet); it wakes / unlocks -> his ears come back
+        let ws = NSWorkspace.shared.notificationCenter, dn = DistributedNotificationCenter.default()
+        for n in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification] {
+            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.macSleep(true) }
+        }
+        for n in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.macSleep(false) }
+        }
+        dn.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in self?.macSleep(true) }
+        dn.addObserver(forName: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in self?.macSleep(false) }
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "lenny")
         // tells the page the app opens New / Edit / Tune / Mission in a second window (in a browser the page shows them itself)
@@ -385,6 +395,14 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
 
     // --- keep on top
     @objc func toggleOnTop(_ s: NSMenuItem) { setOnTop(window.level != .floating) }
+    // a wake while the screen is still locked keeps him asleep; the unlock wakes him
+    func macSleep(_ on: Bool) {
+        if !on && CGSessionIsLocked() { return }
+        web?.evaluateJavaScript("window.__macSleep && window.__macSleep(\(on))", completionHandler: nil)
+    }
+    func CGSessionIsLocked() -> Bool {
+        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+    }
     @objc func toggleMute(_ s: NSMenuItem) { web.evaluateJavaScript("window.__mute && window.__mute()", completionHandler: nil) }
     func setOnTop(_ on: Bool) {
         window.level = on ? .floating : .normal
