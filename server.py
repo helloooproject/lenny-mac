@@ -171,7 +171,9 @@ def temp_cleanup(cmd):
     cleaning up after itself isn't the deleting we ask about. Globs, `..`, folders outside temp: ask as usual."""
     tmp = ("/tmp/", "/private/tmp/", "/var/folders/", tempfile.gettempdir().rstrip("/") + "/")
     seen = False
-    cmd = re.sub(r"<<-?\s*'?\"?(\w+)'?\"?[^\n]*\n.*?\n\s*\1\s*(?=\n|$)", "", cmd or "", flags=re.S)  # heredoc bodies are file text, not commands
+    cmd = re.sub(
+        r"<<-?\s*'?\"?(\w+)'?\"?[^\n]*\n.*?\n\s*\1\s*(?=\n|$)", "", cmd or "", flags=re.S
+    )  # heredoc bodies are file text, not commands
     for seg in re.split(r"[;&|\n]+", cmd):
         if not re.match(r"\s*rm\s", seg):
             continue
