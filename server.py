@@ -123,27 +123,98 @@ APP_DIRS = [
 ]
 
 
+# what people say -> the app's real name (also what `open -a` gets when the app lives somewhere unusual)
 APP_ALIASES = {
-    "vscode": "visualstudiocode",
-    "code": "visualstudiocode",
-    "settings": "systemsettings",
-    "systempreferences": "systemsettings",
-    "preferences": "systemsettings",
-    "zoom": "zoomus",
-    "c4d": "cinema4d",
-    "ps": "photoshop",
-    "ae": "aftereffects",
-    "lr": "lightroom",
-    "ai": "illustrator",
-    "premierepro": "premierepro",
-    "finalcut": "finalcutpro",
-    "fcp": "finalcutpro",
-    "logic": "logicpro",
-    "resolve": "davinciresolve",
-    "davinci": "davinciresolve",
-    "ableton": "abletonlive",
-    "obs": "obs",
-    "affinity": "affinity",
+    # design, video, 3D, audio
+    "ps": "Photoshop",
+    "ae": "After Effects",
+    "lr": "Lightroom",
+    "ai": "Illustrator",
+    "id": "InDesign",
+    "pr": "Premiere Pro",
+    "xd": "Adobe XD",
+    "acrobat": "Acrobat",
+    "acrobatreader": "Acrobat Reader",
+    "substancepainter": "Substance 3D Painter",
+    "substancedesigner": "Substance 3D Designer",
+    "substancestager": "Substance 3D Stager",
+    "substancesampler": "Substance 3D Sampler",
+    "finalcut": "Final Cut Pro",
+    "fcp": "Final Cut Pro",
+    "fcpx": "Final Cut Pro",
+    "logic": "Logic Pro",
+    "resolve": "DaVinci Resolve",
+    "davinci": "DaVinci Resolve",
+    "captureone": "Capture One",
+    "c4d": "Cinema 4D",
+    "cinema": "Cinema 4D",
+    "zbrush": "ZBrush",
+    "unity": "Unity Hub",
+    "unreal": "Epic Games Launcher",
+    "unrealengine": "Epic Games Launcher",
+    "ableton": "Ableton Live",
+    "protools": "Pro Tools",
+    "garageband": "GarageBand",
+    "imovie": "iMovie",
+    "screenstudio": "Screen Studio",
+    "cleanshot": "CleanShot X",
+    "pixelmator": "Pixelmator Pro",
+    "affinityphoto": "Affinity Photo 2",
+    "affinitydesigner": "Affinity Designer 2",
+    "affinitypublisher": "Affinity Publisher 2",
+    "colorui": "ColorUI",
+    "iconjar": "IconJar",
+    "rightfont": "RightFont",
+    "fontbase": "FontBase",
+    "photos": "Photos",
+    "preview": "Preview",
+    "quicktime": "QuickTime Player",
+    "keynote": "Keynote",
+    # developer
+    "vscode": "Visual Studio Code",
+    "code": "Visual Studio Code",
+    "visualstudio": "Visual Studio Code",
+    "intellij": "IntelliJ IDEA",
+    "androidstudio": "Android Studio",
+    "sublime": "Sublime Text",
+    "iterm": "iTerm",
+    "iterm2": "iTerm",
+    "githubdesktop": "GitHub Desktop",
+    "simulator": "Simulator",
+    "iossimulator": "Simulator",
+    "instruments": "Instruments",
+    "filemerge": "FileMerge",
+    "sfsymbols": "SF Symbols",
+    "realitycomposer": "Reality Composer Pro",
+    "proxyman": "Proxyman",
+    "charles": "Charles",
+    "dbeaver": "DBeaver",
+    "sequelace": "Sequel Ace",
+    "mongodbcompass": "MongoDB Compass",
+    "rapidapi": "RapidAPI",
+    "devutils": "DevUtils",
+    "dash": "Dash",
+    "raycast": "Raycast",
+    "alfred": "Alfred 5",
+    "1password": "1Password",
+    "onepassword": "1Password",
+    # Mac and everyday
+    "settings": "System Settings",
+    "systempreferences": "System Settings",
+    "preferences": "System Settings",
+    "zoom": "zoom.us",
+    "appstore": "App Store",
+    "activitymonitor": "Activity Monitor",
+    "diskutility": "Disk Utility",
+    "console": "Console",
+    "textedit": "TextEdit",
+    "facetime": "FaceTime",
+    "teams": "Microsoft Teams",
+    "word": "Microsoft Word",
+    "excel": "Microsoft Excel",
+    "powerpoint": "Microsoft PowerPoint",
+    "outlook": "Microsoft Outlook",
+    "whatsapp": "WhatsApp",
 }
 # "open youtube": a site when no app has that name
 SITES = {
@@ -184,6 +255,43 @@ SITES = {
     "midjourney": "https://www.midjourney.com",
     "fal": "https://fal.ai",
     "elevenlabs": "https://elevenlabs.io",
+    "webflow": "https://webflow.com/dashboard",
+    "framer": "https://framer.com/projects",
+    "spline": "https://app.spline.design",
+    "miro": "https://miro.com/app/dashboard",
+    "whimsical": "https://whimsical.com",
+    "awwwards": "https://www.awwwards.com",
+    "siteinspire": "https://www.siteinspire.com",
+    "coolors": "https://coolors.co",
+    "googlefonts": "https://fonts.google.com",
+    "unsplash": "https://unsplash.com",
+    "pexels": "https://www.pexels.com",
+    "krea": "https://www.krea.ai",
+    "runway": "https://app.runwayml.com",
+    "gitlab": "https://gitlab.com",
+    "stackoverflow": "https://stackoverflow.com",
+    "codepen": "https://codepen.io",
+    "replit": "https://replit.com",
+    "vercel": "https://vercel.com/dashboard",
+    "netlify": "https://app.netlify.com",
+    "supabase": "https://supabase.com/dashboard",
+    "railway": "https://railway.com/dashboard",
+    "cloudflare": "https://dash.cloudflare.com",
+    "aws": "https://console.aws.amazon.com",
+    "firebase": "https://console.firebase.google.com",
+    "posthog": "https://us.posthog.com",
+    "stripe": "https://dashboard.stripe.com",
+    "linear": "https://linear.app",
+    "jira": "https://www.atlassian.com/software/jira",
+    "trello": "https://trello.com",
+    "huggingface": "https://huggingface.co",
+    "perplexity": "https://www.perplexity.ai",
+    "v0": "https://v0.app",
+    "lovable": "https://lovable.dev",
+    "bolt": "https://bolt.new",
+    "appstoreconnect": "https://appstoreconnect.apple.com",
+    "testflight": "https://appstoreconnect.apple.com",
+    "npm": "https://www.npmjs.com",
     "newyorktimes": "https://www.nytimes.com",
 }
 
@@ -195,7 +303,7 @@ def _key(n):
 def find_app(name):
     """'figma' -> /Applications/Figma.app; 'chrome' -> Google Chrome; 'photoshop' -> Adobe Photoshop 2026. None if unsure."""
     want = _key(name)
-    want = APP_ALIASES.get(want, want)
+    want = _key(APP_ALIASES.get(want, want))
     if len(want) < 2:
         return None
     apps = []
@@ -256,7 +364,13 @@ def reflex(do, arg):
         if do == "shot":
             r = subprocess.run(["screencapture", "-c", "-x"], capture_output=True, text=True, timeout=10)
         elif do in ("open", "quit"):
-            app = find_app(arg)
+            web_first = _key(arg) in ("github", "youtube", "gmail", "google", "twitter", "x", "linkedin", "reddit")
+            app = None if (do == "open" and web_first) else find_app(arg)
+            if not app and do == "open" and not web_first:  # Simulator, Houdini…: let macOS look everywhere
+                real = APP_ALIASES.get(_key(arg), arg.strip())
+                r = subprocess.run(["open", "-a", real], capture_output=True, text=True, timeout=10)
+                if r.returncode == 0:
+                    return {"ok": True, "name": re.sub(r"^Adobe |\s+(19|20)\d\d$", "", real)}
             if not app and do == "open" and (url := find_site(arg)):
                 r = subprocess.run(["open", url], capture_output=True, text=True, timeout=10)
                 return {"ok": r.returncode == 0, "name": re.sub(r"^https://(www\.)?", "", url).split("/")[0]}
