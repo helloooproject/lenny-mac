@@ -128,9 +128,9 @@ def spotify_web(q):
         )
         if r.stdout.strip() != "found":
             subprocess.run(["open", url], timeout=10)
-        js = (
-            "var b=document.querySelector('[data-testid=top-result-card] [data-testid=play-button]')"
-            "||document.querySelector('main [data-testid=play-button]');b&&b.click();String(!!b)"
+        js = (  # the top result's play: the <button> itself (its wrapper div shares the test id and ignores clicks)
+            "var b=[...document.querySelectorAll('main button[data-testid=play-button]')].find(x=>!x.closest('nav,aside'));"
+            "b&&b.click();String(!!b)"
         )
         for _ in range(16):  # the results take a moment to draw
             time.sleep(0.4)
