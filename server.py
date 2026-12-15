@@ -123,23 +123,127 @@ APP_DIRS = [
 ]
 
 
+APP_ALIASES = {
+    "vscode": "visualstudiocode",
+    "code": "visualstudiocode",
+    "settings": "systemsettings",
+    "systempreferences": "systemsettings",
+    "preferences": "systemsettings",
+    "zoom": "zoomus",
+    "c4d": "cinema4d",
+    "ps": "photoshop",
+    "ae": "aftereffects",
+    "lr": "lightroom",
+    "ai": "illustrator",
+    "premierepro": "premierepro",
+    "finalcut": "finalcutpro",
+    "fcp": "finalcutpro",
+    "logic": "logicpro",
+    "resolve": "davinciresolve",
+    "davinci": "davinciresolve",
+    "ableton": "abletonlive",
+    "obs": "obs",
+    "affinity": "affinity",
+}
+# "open youtube": a site when no app has that name
+SITES = {
+    "youtube": "https://www.youtube.com",
+    "gmail": "https://mail.google.com",
+    "google": "https://www.google.com",
+    "googledrive": "https://drive.google.com",
+    "drive": "https://drive.google.com",
+    "googlecalendar": "https://calendar.google.com",
+    "calendar": "https://calendar.google.com",
+    "github": "https://github.com",
+    "twitter": "https://x.com",
+    "x": "https://x.com",
+    "reddit": "https://www.reddit.com",
+    "linkedin": "https://www.linkedin.com",
+    "instagram": "https://www.instagram.com",
+    "facebook": "https://www.facebook.com",
+    "netflix": "https://www.netflix.com",
+    "amazon": "https://www.amazon.com",
+    "chatgpt": "https://chatgpt.com",
+    "claude": "https://claude.ai",
+    "hackernews": "https://news.ycombinator.com",
+    "producthunt": "https://www.producthunt.com",
+    "wikipedia": "https://www.wikipedia.org",
+    "maps": "https://maps.google.com",
+    "googlemaps": "https://maps.google.com",
+    "nytimes": "https://www.nytimes.com",
+    "canva": "https://www.canva.com",
+    "photopea": "https://www.photopea.com",
+    "behance": "https://www.behance.net",
+    "dribbble": "https://dribbble.com",
+    "pinterest": "https://www.pinterest.com",
+    "figma": "https://www.figma.com",
+    "notion": "https://www.notion.so",
+    "vimeo": "https://vimeo.com",
+    "spotify": "https://open.spotify.com",
+    "soundcloud": "https://soundcloud.com",
+    "midjourney": "https://www.midjourney.com",
+    "fal": "https://fal.ai",
+    "elevenlabs": "https://elevenlabs.io",
+    "newyorktimes": "https://www.nytimes.com",
+}
+
+
+def _key(n):
+    return re.sub(r"[^a-z0-9]", "", n.lower())
+
+
 def find_app(name):
-    """'figma' -> /Applications/Figma.app; 'chrome' -> Google Chrome.app. None if nothing fits."""
-    want = re.sub(r"[^a-z0-9]", "", name.lower())
+    """'figma' -> /Applications/Figma.app; 'chrome' -> Google Chrome; 'photoshop' -> Adobe Photoshop 2026. None if unsure."""
+    want = _key(name)
+    want = APP_ALIASES.get(want, want)
     if len(want) < 2:
         return None
     apps = []
     for d in APP_DIRS:
         with contextlib.suppress(OSError):
-            apps += [os.path.join(d, f) for f in os.listdir(d) if f.endswith(".app")]
-    key = {a: re.sub(r"[^a-z0-9]", "", os.path.basename(a)[:-4].lower()) for a in apps}
-    exact = [a for a in apps if key[a] == want]
-    if exact:
-        return exact[0]
-    tail = [
-        a for a in apps if len(want) >= 4 and key[a].endswith(want)
-    ]  # "chrome" = Google Chrome, "word" = Microsoft Word
-    return tail[0] if len(tail) == 1 else None
+            for f in os.listdir(d):
+                full = os.path.join(d, f)
+                if f.endswith(".app"):
+                    apps.append(full)
+                elif d == "/Applications" and os.path.isdir(full):  # Adobe, Maxon…: the app sits one folder down
+                    with contextlib.suppress(OSError):
+                        apps += [os.path.join(full, g) for g in os.listdir(full) if g.endswith(".app")]
+    key = {a: _key(os.path.basename(a)[:-4]) for a in apps}
+    base = {a: re.sub(r"(19|20)\d\d$", "", k) for a, k in key.items()}  # "adobephotoshop2026" -> "adobephotoshop"
+
+    def runs(a):  # every run of whole words in the name: Adobe Premiere Pro -> adobe, premiere, premierepro, ...
+        w = re.findall(r"[a-z0-9]+", os.path.basename(a)[:-4].lower())
+        return {"".join(w[i:j]) for i in range(len(w)) for j in range(i + 1, len(w) + 1)}
+
+    for test in (
+        lambda a: key[a] == want or base[a] == want,
+        lambda a: (
+            want in runs(a)
+        ),  # chrome = Google Chrome, premiere = Adobe Premiere Pro 2026 (never canva = Canvas AI)
+    ):
+        hit = sorted({a for a in apps if test(a)})
+        if len(hit) == 1:
+            return hit[0]
+        if len(hit) > 1:
+            ends = [a for a in hit if base[a].endswith(want)]  # After Effects 2026, not After Effects Render Engine
+            hit = ends or hit
+            if len(hit) == 1:
+                return hit[0]
+            if len({base[a] for a in hit}) == 1:  # one app, several versions (Cinema 4D 2026 / R25 / R23): the newest
+                return max(hit, key=lambda a: max([int(x) for x in re.findall(r"\d+", a)] or [0]))
+            return None  # two different apps fit: let Claude ask
+    return None
+
+
+def find_site(name):
+    k = _key(name)
+    if k in SITES:
+        return SITES[k]
+    m = re.fullmatch(
+        r"(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|ai|io|app|org|net|co|dev|so|me|tv|fm|us|uk|xyz))(/\S*)?",
+        name.strip().lower().replace(" dot ", "."),
+    )
+    return "https://" + m.group(1) + (m.group(2) or "") if m else None
 
 
 def _osa(script):
@@ -153,15 +257,19 @@ def reflex(do, arg):
             r = subprocess.run(["screencapture", "-c", "-x"], capture_output=True, text=True, timeout=10)
         elif do in ("open", "quit"):
             app = find_app(arg)
+            if not app and do == "open" and (url := find_site(arg)):
+                r = subprocess.run(["open", url], capture_output=True, text=True, timeout=10)
+                return {"ok": r.returncode == 0, "name": re.sub(r"^https://(www\.)?", "", url).split("/")[0]}
             if not app:
                 return {"ok": False, "error": "no such app"}
             name = os.path.basename(app)[:-4]
+            say = re.sub(r"^Adobe |\s+(19|20)\d\d$", "", name)  # spoken: "Photoshop is open."
             if do == "open":
                 r = subprocess.run(["open", app], capture_output=True, text=True, timeout=10)
             else:
                 n = name.replace('"', "")
                 r = _osa(f'if application "{n}" is running then tell application "{n}" to quit')
-            return {"ok": r.returncode == 0, "name": name, "error": (r.stderr or "").strip()[:200]}
+            return {"ok": r.returncode == 0, "name": say, "error": (r.stderr or "").strip()[:200]}
         elif do == "music":
             cmd = {"play": "play", "pause": "pause", "next": "next track", "previous": "previous track"}.get(arg)
             if not cmd:
@@ -178,6 +286,26 @@ def reflex(do, arg):
             if not to:
                 return {"ok": False}
             r = _osa(f"set volume output volume ({to}) without output muted")
+        elif do == "mute":  # the Mac's sound, not Lenny's mic
+            r = _osa("set volume " + ("with" if arg == "on" else "without") + " output muted")
+        elif do == "bright":  # the brightness keys
+            r = _osa(
+                f'tell application "System Events" to repeat 3 times\nkey code {144 if arg == "up" else 145}\nend repeat'
+            )
+        elif do == "lock":
+            r = _osa('tell application "System Events" to keystroke "q" using {control down, command down}')
+        elif do == "sleep":
+            r = subprocess.run(["pmset", "sleepnow"], capture_output=True, text=True, timeout=10)
+        elif do == "copylink":  # the front Chrome (or Safari) tab's address -> clipboard
+            r = _osa(
+                'if application "Google Chrome" is running then\ntell application "Google Chrome" to return URL of active tab of front window\n'
+                'else if application "Safari" is running then\ntell application "Safari" to return URL of front document\nend if'
+            )
+            url = (r.stdout or "").strip()
+            if r.returncode or not url.startswith("http"):
+                return {"ok": False, "error": (r.stderr or "no browser tab").strip()[:200]}
+            subprocess.run(["pbcopy"], input=url, text=True, timeout=5)
+            return {"ok": True, "name": url}
         elif do == "dark":
             r = _osa(
                 'tell application "System Events" to tell appearance preferences to set dark mode to '

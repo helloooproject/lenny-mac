@@ -2792,6 +2792,7 @@ async function heardText(text) {
   const rf = !held && reflexOf(text);
   if (rf) {
     you(text); jot('you', text); hush(); plog(`reflex ${rf.do} ${rf.arg}: ${text}`);
+    if (rf.local) { const t = rf.local(); if (t) { jot('lenny', t); speak(t); return; } return ask(text); }
     fetch('/api/reflex', { method: 'POST', body: JSON.stringify(rf) }).then(r => r.json()).then(r => {
       if (!r.ok) { plog(`reflex failed (${r.error || 'no'}), to Claude: ${text}`); return ask(text); }
       const t = rf.say(r.name || rf.arg);
@@ -2814,6 +2815,21 @@ const NAME_LEAD = /^\W*(?:(?:hey|ok(?:ay)?)[,.!]?\s+)?(?:let me|[a-z']+)[,.!]?\s
 const RF_ASK = String.raw`(?:please\s+)?(?:(?:can|could|would) you\s+)?`, RF_END = String.raw`(?:\s+(?:please|now|for me))?[.!?]*$`;
 const RF_APP = String.raw`(?!(?:the|my|a|an|this|that|it|up|all|everything|some|new)\b)([a-z0-9][\w'.-]*(?:\s+[\w'.-]+){0,2})`;
 const rfx = (body) => new RegExp('^' + RF_ASK + '(?:' + body + ')' + RF_END, 'i');
+const RF_N = String.raw`(\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty[- ]five|sixty|half\s+an)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)`;
+const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, 'forty five': 45, 'forty-five': 45, sixty: 60 };
+const timers = [];
+// "timer 10 minutes" / "remind me in 20 minutes to call Sam": he says it when it's time (lost if Lenny quits)
+function timerSet(n, unit, what) {
+  const k = String(n).toLowerCase().replace(/\s+/g, ' ');
+  const num = /^half/.test(k) ? 0.5 : (NUMW[k] ?? parseInt(k, 10));
+  const per = /^s/i.test(unit) ? 1 : /^h/i.test(unit) ? 3600 : 60;
+  const secs = Math.round(num * per);
+  if (!(secs > 0) || secs > 24 * 3600) return '';
+  what = (what || '').replace(/[.!?]+$/, '').replace(/\bmy\b/gi, 'your').replace(/\bI\b/g, 'you');
+  timers.push(setTimeout(() => { const t = what ? `Reminder: ${what}.` : 'Time’s up.'; jot('lenny', t); hush(); speak(t); }, secs * 1000));
+  const len = /^half/.test(k) ? 'half an hour' : `${num} ${unit.replace(/^(min|sec|hr)s?$/i, u => ({ min: 'minute', sec: 'second', hr: 'hour' })[u.toLowerCase().replace(/s$/, '')])}${num !== 1 && !/s$/i.test(unit) ? 's' : ''}`.replace(/^1 (\w+)s$/, '1 $1');
+  return what ? `OK, in ${len}.` : `Timer, ${len}.`;
+}
 const REFLEXES = [
   { re: rfx(String.raw`(?:take|grab|get|snap)\s+(?:me\s+)?a\s+screen\s?shot(?:\s+(?:and\s+)?(?:paste|put|copy|save)\s+it)?(?:\s+(?:to|on|in|into)\s+(?:my|the)\s+clipboard)?`), do: 'shot', say: () => 'Got it. It’s on your clipboard.' },
   { re: rfx(String.raw`(?:open|launch)(?:\s+up)?\s+` + RF_APP), do: 'open', arg: m => m[1], say: n => `${n} is open.` },
@@ -2825,13 +2841,25 @@ const REFLEXES = [
   { re: rfx(String.raw`(?:turn\s+(?:the\s+)?volume\s+up|volume\s+up|turn\s+(?:it|the\s+music)\s+up|louder)`), do: 'volume', arg: () => 'up', say: () => 'Louder.' },
   { re: rfx(String.raw`(?:turn\s+(?:the\s+)?volume\s+down|volume\s+down|turn\s+(?:it|the\s+music)\s+down|quieter|softer)`), do: 'volume', arg: () => 'down', say: () => 'Quieter.' },
   { re: rfx(String.raw`(?:set\s+(?:the\s+)?)?volume\s+(?:to\s+)?(\d{1,3})(?:\s*(?:%|percent))?`), do: 'volume', arg: m => m[1], say: n => `Volume ${n}.` },
+  { re: rfx(String.raw`(?:go\s+to|visit|pull\s+up)\s+(?!(?:dark|light)\s+mode|sleep|bed\b)(\S+(?:\s+\S+){0,2})`), do: 'open', arg: m => m[1], say: n => `${n} is open.` },
+  { re: rfx(String.raw`mute\s+(?:the\s+|my\s+)?(?:sound|volume|audio|mac|computer|speakers?)`), do: 'mute', arg: () => 'on', say: () => 'Sound off.', voice: false },
+  { re: rfx(String.raw`unmute\s+(?:the\s+|my\s+)?(?:sound|volume|audio|mac|computer|speakers?)|turn\s+(?:the\s+)?sound\s+(?:back\s+)?on`), do: 'mute', arg: () => 'off', say: () => 'Sound on.' },
+  { re: rfx(String.raw`brighter|(?:turn\s+)?(?:the\s+)?brightness\s+up|turn\s+up\s+the\s+brightness|make\s+(?:the\s+|my\s+)?screen\s+brighter`), do: 'bright', arg: () => 'up', say: () => 'Brighter.' },
+  { re: rfx(String.raw`dimmer|dim\s+(?:the\s+|my\s+)?screen|(?:turn\s+)?(?:the\s+)?brightness\s+down|turn\s+down\s+the\s+brightness|make\s+(?:the\s+|my\s+)?screen\s+dimmer`), do: 'bright', arg: () => 'down', say: () => 'Dimmer.' },
+  { re: rfx(String.raw`lock\s+(?:the\s+|my\s+)?(?:screen|mac|computer|laptop)`), do: 'lock', say: () => '', voice: false },
+  { re: rfx(String.raw`put\s+(?:the\s+|my\s+)?(?:mac|computer|laptop)\s+to\s+sleep|sleep\s+(?:the\s+|my\s+)?(?:mac|computer|laptop)`), do: 'sleep', say: () => '', voice: false },
+  { re: rfx(String.raw`copy\s+(?:this|the)\s+(?:tab'?s\s+|page'?s\s+)?(?:link|url|address)|copy\s+(?:the\s+)?(?:link|url)\s+(?:of|to|for)\s+this\s+(?:tab|page)`), do: 'copylink', say: () => 'Link copied.' },
+  { re: rfx(String.raw`what\s+time\s+is\s+it|what(?:'?s|\s+is)\s+the\s+time|(?:tell\s+me\s+)?the\s+time`), local: () => 'It’s ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '') + '.' },
+  { re: rfx(String.raw`what(?:'?s|\s+is)\s+(?:the\s+date|today'?s\s+date|the\s+date\s+today)|what\s+day\s+is\s+(?:it|today)(?:\s+today)?`), local: () => 'It’s ' + new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) + '.' },
+  { re: rfx(String.raw`(?:set\s+(?:a\s+|the\s+)?)?(?:timer|alarm)\s+(?:for\s+)?` + RF_N + String.raw`|(?:set\s+)?(?:an?\s+)?` + RF_N + String.raw`\s+timer`), local: m => timerSet(m[1] || m[3], m[2] || m[4], '') },
+  { re: rfx(String.raw`remind\s+me\s+in\s+` + RF_N + String.raw`\s+(?:to\s+|that\s+|about\s+)?(.{1,80}?)|in\s+` + RF_N + String.raw`\s+remind\s+me\s+(?:to\s+|that\s+|about\s+)?(.{1,80}?)`), local: m => timerSet(m[1] || m[4], m[2] || m[5], m[3] || m[6]) },
   { re: rfx(String.raw`(?:(?:turn\s+on|switch\s+to|go\s+to|use)\s+)?dark\s+mode(?:\s+on)?`), do: 'dark', arg: () => 'on', say: () => 'Dark mode.' },
   { re: rfx(String.raw`(?:(?:turn\s+on|switch\s+to|go\s+to|use)\s+)?light\s+mode(?:\s+on)?|(?:turn\s+off)\s+dark\s+mode|dark\s+mode\s+off`), do: 'dark', arg: () => 'off', say: () => 'Light mode.' },
 ];
 // the line as said, or without the name in front ("Lenny, open Figma" / "Let me open Figma")
 function reflexOf(text) {
   for (const t of [text.trim(), text.trim().replace(NAME_LEAD, '')])
-    for (const r of REFLEXES) { const m = t.match(r.re); if (m) return { do: r.do, arg: r.arg ? r.arg(m).replace(/[.!?,]+$/, '') : '', say: r.say, voice: r.voice }; }
+    for (const r of REFLEXES) { const m = t.match(r.re); if (m) return { do: r.do, arg: r.arg ? r.arg(m).replace(/[.!?,]+$/, '') : '', say: r.say, voice: r.voice, local: r.local && (() => r.local(m)) }; }
   return null;
 }
 let held = '', heldT = 0;
