@@ -375,6 +375,8 @@ func intentLoop() async {
 }
 #endif
 
+// It lives inside Lenny.app, so macOS would list it as a second "Lenny" (Dock, Force Quit) while it runs. It never has a window.
+NSApplication.shared.setActivationPolicy(.prohibited)
 let args = CommandLine.arguments
 switch args.count > 1 ? args[1] : "" {
 case "click": click(args.dropFirst(2).joined(separator: " "))
