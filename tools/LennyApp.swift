@@ -211,7 +211,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         // not a child window: it stays put mid-screen when you drag him around (Cody 12-13). Same level as his window, in front.
         s.backgroundColor = .white   // every card is white now
         s.level = window.level
-        if name.hasPrefix("allow") {   // Allow?: in front of every app and focused, wherever you are (Cody 12-14)
+        if name.hasPrefix("allow") || name.hasPrefix("copy") {   // Allow? and To copy: in front of every app and focused, wherever you are (Cody 12-14)
             s.level = .floating
             NSApp.activate(ignoringOtherApps: true)
         }

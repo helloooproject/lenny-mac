@@ -614,6 +614,12 @@
   html.light .side .para{margin-top:10px} html.light .side .para + .para{margin-top:10px}
   html.light .side .wk .wk-sec p.wk-now{font:500 16px/1.5 var(--k-font);color:var(--k-ink)}
   html.light .side .opts{gap:18px} html.light .side .opts button{font:16px/1.3 var(--k-font);color:var(--k-ink2)} html.light .side .opts button.on,html.light .side .opts button:hover{color:var(--k-ink)}
+  /* the picked choice reads at a glance (Cody 12-14): bold + underlined in full ink, the rest faded. No boxes or fills */
+  .side .opts button{transition:color .15s ease}
+  .side .opts button.on{font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:7px}
+  html.light .side .opts button:not(.on){color:rgba(27,19,13,.35)} html.light .side .opts button:not(.on):hover{color:var(--k-ink)}
+  .side .chars.picked .char.on{font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
+  html.light .side .chars.picked .char:not(.on){color:rgba(27,19,13,.35)}
   html.light .side .char{font:14px/1.2 var(--k-font)} html.light .side .char .big{width:72px;height:72px}
   /* secondary */
   html.light .side .note2,html.light .side .err,html.light .side .trows .tip,html.light .side .rc-body .rc-ask,html.light .side .rc-body .rc-files,html.light .side .rc-body details,
@@ -1025,6 +1031,18 @@ const Side = (() => {
       foot(btn('Don’t allow', () => answer(false), 'dim'), btn('Allow', () => answer(true))));
     requestAnimationFrame(() => { const f = el.querySelector('.foot'); if (APP && f) APP.postMessage({ fit: Math.ceil(f.getBoundingClientRect().bottom + 28) }); });
   }
+  // To copy: what he put on your clipboard (tools/copy.sh), in its own window mid-screen like Allow (Cody 12-14)
+  async function copy() {
+    document.documentElement.classList.add('light');
+    const r = await fetch('/api/approve', { method: 'POST', body: '{}' }).then(x => x.json()).catch(() => null);
+    const c = r?.copy;
+    if (!c) return close();
+    const b = btn('Copied', () => fetch('/api/copy/again', { method: 'POST', body: JSON.stringify({ id: c.id }) })
+      .then(x => { b.textContent = x.ok ? 'Copied' : 'Select it'; }).catch(() => { b.textContent = 'Select it'; }));
+    setTimeout(() => { if (b.isConnected) b.textContent = 'Copy'; }, 2500);   // it's on the clipboard already
+    el.replaceChildren(h('h4', {}, c.label || 'To copy'), h('div', { class: 'ap-cmd' }, c.text), foot(btn('Close', close, 'dim'), b));
+    requestAnimationFrame(() => { const f = el.querySelector('.foot'); if (APP && f) APP.postMessage({ fit: Math.ceil(f.getBoundingClientRect().bottom + 28) }); });
+  }
   function recap(arg) {
     let r = {}; try { r = JSON.parse(arg || '{}'); } catch (e) {}
     document.documentElement.classList.add('light');
@@ -1348,7 +1366,7 @@ const Side = (() => {
   const open = name => {
     el.hidden = false;
     const [nm, arg] = (name || '').split(/:(.*)/s);   // "edit:<key>" edits that one (plain "edit" = the one you're talking to)
-    clearInterval(workT); ({ new: newOne, edit, tune, mission, help, recap, work, requests, hello, tour, allow }[nm] || close)(arg);
+    clearInterval(workT); ({ new: newOne, edit, tune, mission, help, recap, work, requests, hello, tour, allow, copy }[nm] || close)(arg);
   };
   // easy to close: a × in the corner (added after each render), Esc, or a click anywhere outside it
   new MutationObserver(() => {
@@ -3223,6 +3241,7 @@ let cpSeen = localStorage.getItem('lennyCopySeen') || '';
 function showCopy(c) {
   if (!c || c.id === cpSeen) return;
   cpSeen = c.id; try { localStorage.setItem('lennyCopySeen', c.id); } catch (e) {}
+  if (APP) { openPanel('copy'); plog(`copy card: ${c.label || ''} (${c.text.length} chars)`); return; }   // the app: its own window, mid-screen
   cpBox.innerHTML = `<div class="ap" role="dialog" aria-label="To copy">
     <div class="ap-hd">${escH(c.label || 'To copy')}</div>
     <div class="ap-cmd">${escH(c.text)}</div>
